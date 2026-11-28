@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS payments(
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 `);
 
+// migrations (additive): Second System (SS) net rates
+const colsOf = t => db.prepare(`PRAGMA table_info(${t})`).all().map(c => c.name);
+if (!colsOf('room_types').includes('net_price')) db.exec('ALTER TABLE room_types ADD COLUMN net_price REAL');
+if (!colsOf('reservations').includes('net_rate')) db.exec('ALTER TABLE reservations ADD COLUMN net_rate REAL');
+
 function hashPassword(pw) {
   const salt = crypto.randomBytes(16).toString('hex');
   return salt + ':' + crypto.scryptSync(pw, salt, 64).toString('hex');
