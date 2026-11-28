@@ -368,6 +368,16 @@ function readBody(req) {
 }
 
 const handler = async (req, res) => {
+  // On Vercel, vercel.json rewrites every request to /api?__p=<original path>; restore it.
+  if (process.env.VERCEL) {
+    const u0 = new URL(req.url, 'http://x');
+    const p0 = u0.searchParams.get('__p');
+    if (u0.pathname === '/api' && p0 !== null) {
+      u0.searchParams.delete('__p');
+      const qs = u0.searchParams.toString();
+      req.url = '/' + p0.replace(/^\/+/, '') + (qs ? '?' + qs : '');
+    }
+  }
   const url = new URL(req.url, 'http://x');
   const send = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
   try {

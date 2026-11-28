@@ -194,18 +194,80 @@ td .btn+.btn{margin-left:4px}
 /* ---------- responsive ---------- */
 @media(max-width:980px){.hero{grid-template-columns:1fr}}
 @media(max-width:800px){
-  .side{position:fixed;left:-260px;transition:left .22s;box-shadow:var(--shadow-lg)}
-  .side.open{left:0}
+  /* drawer */
+  .side{position:fixed;left:-270px;width:260px;transition:left .22s;padding-top:env(safe-area-inset-top)}
+  .side.open{left:0;box-shadow:var(--shadow-lg)}
   .scrim.show{display:block;position:fixed;inset:0;background:#14120e80;z-index:35}
-  .menu-btn{display:inline-flex}
-  .top{padding:10px 16px}.content{padding:16px 14px 40px}
+  .nav a{padding:13px 12px;font-size:15px}
+  .menu-btn{display:inline-grid}
+  .icon-btn{width:40px;height:40px}
+  /* page chrome */
+  .top{padding:8px 14px;padding-top:calc(8px + env(safe-area-inset-top))}
+  .top h1{font-size:17px}.top .date{display:none}
+  .content{padding:14px 14px calc(40px + env(safe-area-inset-bottom))}
   .grid2{grid-template-columns:1fr}.sum{width:100%}
-  .top .date{display:none}
+  /* touch-friendly controls (16px stops iOS zooming into inputs) */
+  input,select,textarea{font-size:16px;padding:10px 12px}
+  input[type=checkbox],input[type=radio]{width:20px;height:20px}
+  .btn{padding:10px 16px;min-height:42px;justify-content:center}
+  .btn.sm{padding:7px 12px;min-height:36px;font-size:13px}
+  .seg button{padding:6px 12px}
+  .tabs button{padding:8px 16px}
+  /* toolbars: search on its own line, actions share a row */
+  .toolbar>input#q{max-width:none!important;flex:1 1 100%}
+  .toolbar>select{max-width:none!important;flex:1 1 140px}
+  .toolbar>.grow{display:none}
+  .toolbar>.btn{flex:1 1 auto}
+  .toolbar>.tabs{flex:1 1 100%}
+  .toolbar>.tabs+.grow+.btn{flex:1 1 100%}
+  /* stat cards: two per row */
+  .cards{grid-template-columns:1fr 1fr;gap:10px}
+  .cards .stat:last-child:nth-child(odd){grid-column:1/-1}
+  .stat{padding:12px 13px}.stat .n{font-size:21px}
+  .welcome h2{font-size:19px}
+  .welcome .btn{flex:1 1 100%}
+  .ring{gap:14px}.ring svg{width:92px;height:92px}.ring .pct{font-size:26px}
+  /* tables become cards */
+  #app .tablewrap.stack{background:none;border:0;box-shadow:none;overflow:visible;max-height:none}
+  #app .tablewrap.stack table,#app .tablewrap.stack tbody{display:block;background:none}
+  #app .tablewrap.stack thead{display:none}
+  #app .tablewrap.stack tr{display:block;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:6px 14px;margin-bottom:10px}
+  #app .tablewrap.stack tbody tr:hover td{background:none}
+  #app .tablewrap.stack td{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:7px 0;border-bottom:1px solid var(--line);white-space:normal;text-align:right}
+  #app .tablewrap.stack td::before{content:attr(data-l);color:var(--mute);font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;text-align:left;flex-shrink:0}
+  #app .tablewrap.stack td:last-child{border-bottom:0;flex-wrap:wrap;justify-content:flex-end;padding-top:10px}
+  #app .tablewrap.stack td:last-child::before,#app .tablewrap.stack td[data-l=""]::before{display:none}
+  #app .tablewrap.stack td:first-child{font-weight:700;font-size:15px}
+  #app .tablewrap.stack td .btn{flex:1 1 auto}
+  #app .tablewrap.stack td.empty{display:block;text-align:center}
+  #app .tablewrap.stack td.empty::before{display:none}
+  /* rooms board */
+  .floor{flex-direction:column;gap:6px;padding:12px}.fl{width:auto;padding:0}.fl b{display:inline;margin-left:6px;font-size:16px}
+  .rt{min-width:64px}
+  /* dialogs become bottom sheets */
+  #modal-root .ov{padding:0;align-items:flex-end}
+  .modal,.modal.wide{max-width:none;border-radius:18px 18px 0 0;max-height:94vh;display:flex;flex-direction:column;animation:sheet .22s}
+  .modal .body{overflow:auto;flex:1;padding:16px;-webkit-overflow-scrolling:touch}
+  .modal header{padding:14px 16px}
+  .modal footer{border-radius:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));flex-wrap:nowrap}
+  .modal footer .btn{flex:1}
+  .modal .tablewrap{overflow:auto}
+  .modal th,.modal td{padding:8px 9px;font-size:13px}.modal th{font-size:10.5px}
+  .modal #cf input[name=description]{flex:1 1 100%!important}
+  .modal #cf input{flex:1 1 40%!important;min-width:0}
+  .modal #cf .btn,.modal #df .btn{flex:1 1 auto}
+  .modal .row.grow{width:100%}
+  .invoice-print .row{gap:12px}
+  .paybtns label{flex:1 1 40%;justify-content:center}
+  /* toasts above the home indicator, full width */
+  #toast{left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom))}
+  /* login */
   .login{grid-template-columns:1fr}.login .art{display:none}
-  .floor{flex-direction:column;gap:6px}.fl{width:auto;padding:0}.fl b{display:inline;margin-left:6px;font-size:16px}
-  .modal footer .btn{flex:1;justify-content:center}
-  .tablewrap{max-height:none}
+  .login .pane{padding:24px 20px;align-items:flex-start;padding-top:12vh}
+  .login .pane form::before{content:"";display:block;height:84px;margin-bottom:18px;background:url(logo.png) left center/contain no-repeat;filter:brightness(.15) sepia(.4)}
 }
+@keyframes sheet{from{transform:translateY(40px);opacity:.6}}
+@media(max-width:380px){.top .lang .seg button{padding:5px 8px}.stat .n{font-size:19px}}
 @media print{
   body *{visibility:hidden}
   .invoice-print,.invoice-print *{visibility:visible}
