@@ -2,7 +2,7 @@ const { DatabaseSync } = require('node:sqlite');
 const crypto = require('node:crypto');
 const path = require('node:path');
 
-const db = new DatabaseSync(process.env.DB_PATH || path.join(__dirname, 'icon_hotel.db'));
+const db = new DatabaseSync(process.env.DB_PATH || (process.env.VERCEL ? '/tmp/icon_hotel.db' : path.join(__dirname, 'icon_hotel.db')));
 db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;');
 
 db.exec(`

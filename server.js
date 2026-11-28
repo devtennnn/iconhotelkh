@@ -367,7 +367,7 @@ function readBody(req) {
   });
 }
 
-http.createServer(async (req, res) => {
+const handler = async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const send = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
   try {
@@ -400,4 +400,7 @@ http.createServer(async (req, res) => {
     if (!(e instanceof HttpError)) console.error(e);
     send(e.status || 500, { error: e.status ? e.message : 'Server error' });
   }
-}).listen(PORT, () => console.log(`ICON Hotel System running at http://localhost:${PORT}  (default login: admin / admin123)`));
+};
+// On Vercel the platform calls the exported handler; locally we run our own server.
+if (process.env.VERCEL) module.exports = handler;
+else http.createServer(handler).listen(PORT, () => console.log(`ICON Hotel System running at http://localhost:${PORT}  (default login: admin / admin123)`));
