@@ -13,7 +13,7 @@ const MGMT = ['admin', 'manager'];
 const ADMIN = ['admin'];
 const ANY = ROLES;
 
-class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+class HttpError extends Error { constructor(status, msg, code) { super(msg); this.status = status; this.code = code; } }
 const bad = (m) => new HttpError(400, m);
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const nightsBetween = (a, b) => Math.max(1, Math.round((new Date(b) - new Date(a)) / 864e5));
@@ -22,35 +22,62 @@ const money = n => Math.round(n * 100) / 100;
 const need = (o, ...keys) => keys.forEach(k => { if (o[k] === undefined || o[k] === null || o[k] === '') throw bad(`Missing field: ${k}`); });
 const num = (v, name) => { const n = Number(v); if (!isFinite(n)) throw bad(`Invalid number: ${name}`); return n; };
 
+// ---------- Second System (SS): net-rate view ----------
+// SS is a read-only comparison view over the same data as the Main System (MS). The net (base) rate of a stay is the
+// rate snapshot taken at booking from the room type's net_price; older rows fall back to the type's current net_price,
+// then to the MS rate (no difference). Real payments are only ever recorded in MS.
+const netRate = r => r.net_rate ?? r.type_net_price ?? r.rate;
+const scrub = r => { if (r) { delete r.net_rate; delete r.net_price; delete r.type_net_price; } return r; };
+const netP = v => (v === undefined || v === null || v === '') ? null : num(v, 'net_price');
+
 // ---------- billing ----------
-function folio(resId) {
-  const r = db.prepare(`SELECT r.*, g.name guest_name, g.phone guest_phone, rm.number room_number, rt.name room_type
+function folio(resId, ss = false) {
+  const r = db.prepare(`SELECT r.*, g.name guest_name, g.phone guest_phone, rm.number room_number, rt.name room_type, rt.net_price type_net_price
     FROM reservations r JOIN guests g ON g.id=r.guest_id JOIN rooms rm ON rm.id=r.room_id
     JOIN room_types rt ON rt.id=rm.type_id WHERE r.id=?`).get(resId);
   if (!r) throw new HttpError(404, 'Reservation not found');
   const inv = db.prepare('SELECT * FROM invoices WHERE reservation_id=?').get(resId);
   const charges = db.prepare('SELECT * FROM charges WHERE reservation_id=? ORDER BY id').all(resId);
   const nights = nightsBetween(r.check_in, r.check_out);
-  const roomTotal = money(nights * r.rate);
+  const msRoomTotal = money(nights * r.rate);
+  const netR = netRate(r);
+  const roomTotal = ss ? money(nights * netR) : msRoomTotal;
   const chargeTotal = money(charges.reduce((s, c) => s + c.qty * c.amount, 0));
   const discount = inv ? inv.discount : 0;
   const subtotal = money(Math.max(0, roomTotal + chargeTotal - discount));
   const total = subtotal;
+  const msTotal = money(Math.max(0, msRoomTotal + chargeTotal - discount));
   const payments = inv ? db.prepare(`SELECT p.*, u.username FROM payments p LEFT JOIN users u ON u.id=p.user_id
     WHERE invoice_id=? ORDER BY p.id`).all(inv.id) : [];
   const paid = money(payments.reduce((s, p) => s + p.amount, 0));
-  const balance = money(total - paid);
-  return {
+  const balance = money(msTotal - paid); // payments are real money: always settled against the MS total
+  const out = {
     reservation: r, invoice: inv ? { ...inv, number: 'INV-' + String(inv.id).padStart(5, '0') } : null,
-    nights, roomTotal, charges, chargeTotal, discount, subtotal, total, payments, paid, balance,
+    nights, roomTotal, charges, chargeTotal, discount, subtotal, total: ss ? total : msTotal, payments, paid, balance,
     status: !inv ? 'none' : balance <= 0.004 ? 'paid' : paid > 0 ? 'partial' : 'unpaid',
   };
+  if (ss) Object.assign(out, { ss: true, msRoomTotal, msTotal, diff: money(msTotal - total), reservation: { ...r, rate: netR, ms_rate: r.rate } });
+  scrub(out.reservation); delete out.reservation.type_net_price;
+  return out;
 }
 const ensureInvoice = resId => {
   if (!db.prepare('SELECT 1 FROM invoices WHERE reservation_id=?').get(resId))
     db.prepare('INSERT INTO invoices(reservation_id) VALUES(?)').run(resId);
 };
 const allFolios = () => db.prepare('SELECT reservation_id r FROM invoices').all().map(i => folio(i.r));
+function netReport(from, to) {
+  const rows = db.prepare(`SELECT r.id,r.check_in,r.check_out,r.status,r.rate,r.net_rate, rt.net_price type_net_price, rt.name room_type,
+      g.name guest_name, rm.number room_number FROM reservations r JOIN guests g ON g.id=r.guest_id JOIN rooms rm ON rm.id=r.room_id
+      JOIN room_types rt ON rt.id=rm.type_id WHERE r.status IN ('checked_in','checked_out') AND r.check_in<=? AND r.check_out>=?
+      ORDER BY r.check_in DESC, r.id DESC`).all(to, from).map(r => {
+    const n = nightsBetween(r.check_in, r.check_out), nr = netRate(r);
+    return { id: r.id, guest_name: r.guest_name, room_number: r.room_number, room_type: r.room_type, check_in: r.check_in, check_out: r.check_out,
+      status: r.status, nights: n, ms_rate: r.rate, net_rate: nr, ms_total: money(n * r.rate), net_total: money(n * nr), diff: money(n * (r.rate - nr)) };
+  });
+  const sum = k => money(rows.reduce((s, r) => s + r[k], 0));
+  return { from, to, rows, totals: { stays: rows.length, ms_total: sum('ms_total'), net_total: sum('net_total'), diff: sum('diff'),
+    below_net: rows.filter(r => r.diff < 0).length } };
+}
 
 // ---------- KHQR (EMV QR payload, Bakong) ----------
 const tlv = (id, v) => id + String(v.length).padStart(2, '0') + v;
@@ -108,7 +135,7 @@ R('PUT', '/api/settings', ADMIN, ({ body }) => {
 });
 
 // dashboard
-R('GET', '/api/dashboard', ANY, () => {
+R('GET', '/api/dashboard', ANY, ({ ss }) => {
   const t = today();
   const rooms = db.prepare('SELECT status, COUNT(*) n FROM rooms GROUP BY status').all();
   const one = (q, ...a) => db.prepare(q).get(...a).n;
@@ -121,23 +148,31 @@ R('GET', '/api/dashboard', ANY, () => {
     revenueToday: one('SELECT COALESCE(SUM(amount),0) n FROM payments WHERE date(created)=?', t),
     revenueMonth: one("SELECT COALESCE(SUM(amount),0) n FROM payments WHERE strftime('%Y-%m',created)=?", t.slice(0, 7)),
     unpaid: money(allFolios().filter(f => f.balance > 0.004).reduce((s, f) => s + f.balance, 0)),
+    ...(ss ? { net: netReport(t.slice(0, 8) + '01', t).totals } : {}),
   };
 });
 
 // room types & rooms
-R('GET', '/api/room-types', ANY, () => db.prepare('SELECT * FROM room_types ORDER BY id').all());
+R('GET', '/api/room-types', ANY, ({ user, ss }) => db.prepare('SELECT * FROM room_types ORDER BY id').all().map(t => {
+  if (ss) return { ...t, ms_price: t.price, price: t.net_price ?? t.price };
+  return MGMT.includes(user.role) ? t : scrub(t); // net prices are for Manager/Admin only
+}));
 R('POST', '/api/room-types', MGMT, ({ body }) => {
   need(body, 'name', 'price');
-  return { id: db.prepare('INSERT INTO room_types(name,price,capacity) VALUES(?,?,?)')
-    .run(body.name, num(body.price, 'price'), num(body.capacity || 2, 'capacity')).lastInsertRowid };
+  return { id: db.prepare('INSERT INTO room_types(name,price,capacity,net_price) VALUES(?,?,?,?)')
+    .run(body.name, num(body.price, 'price'), num(body.capacity || 2, 'capacity'), netP(body.net_price)).lastInsertRowid };
 });
 R('PUT', '/api/room-types/:id', MGMT, ({ params, body }) => {
   need(body, 'name', 'price');
-  db.prepare('UPDATE room_types SET name=?,price=?,capacity=? WHERE id=?')
-    .run(body.name, num(body.price, 'price'), num(body.capacity || 2, 'capacity'), params.id); return { ok: true };
+  db.prepare('UPDATE room_types SET name=?,price=?,capacity=?,net_price=? WHERE id=?')
+    .run(body.name, num(body.price, 'price'), num(body.capacity || 2, 'capacity'), netP(body.net_price), params.id); return { ok: true };
 });
-const ROOM_SQL = `SELECT rm.*, rt.name type_name, rt.price FROM rooms rm JOIN room_types rt ON rt.id=rm.type_id`;
-R('GET', '/api/rooms', ANY, () => db.prepare(ROOM_SQL + ' ORDER BY rm.number').all());
+const ROOM_SQL = `SELECT rm.*, rt.name type_name, rt.price, rt.net_price FROM rooms rm JOIN room_types rt ON rt.id=rm.type_id`;
+const roomView = (rows, user, ss) => rows.map(r => {
+  if (ss) return scrub({ ...r, ms_price: r.price, price: r.net_price ?? r.price, net_price: undefined });
+  return MGMT.includes(user.role) ? r : scrub(r);
+});
+R('GET', '/api/rooms', ANY, ({ user, ss }) => roomView(db.prepare(ROOM_SQL + ' ORDER BY rm.number').all(), user, ss));
 R('POST', '/api/rooms', MGMT, ({ body }) => {
   need(body, 'number', 'type_id');
   try { return { id: db.prepare('INSERT INTO rooms(number,floor,type_id) VALUES(?,?,?)').run(String(body.number).trim(), body.floor || 1, body.type_id).lastInsertRowid }; }
@@ -158,11 +193,11 @@ R('DELETE', '/api/rooms/:id', MGMT, ({ params }) => {
   if (db.prepare('SELECT 1 FROM reservations WHERE room_id=?').get(params.id)) throw bad('Room has reservations; set it to maintenance instead');
   db.prepare('DELETE FROM rooms WHERE id=?').run(params.id); return { ok: true };
 });
-R('GET', '/api/availability', FRONT, ({ query }) => {
+R('GET', '/api/availability', FRONT, ({ query, user, ss }) => {
   if (!isDate(query.from) || !isDate(query.to) || query.to <= query.from) throw bad('Invalid dates');
-  return db.prepare(ROOM_SQL + ` WHERE rm.status!='maintenance' AND rm.id NOT IN (
+  return roomView(db.prepare(ROOM_SQL + ` WHERE rm.status!='maintenance' AND rm.id NOT IN (
     SELECT room_id FROM reservations WHERE status IN ('confirmed','checked_in') AND check_in<? AND check_out>?
-    AND id IS NOT ?) ORDER BY rm.number`).all(query.to, query.from, query.exclude ? Number(query.exclude) : null);
+    AND id IS NOT ?) ORDER BY rm.number`).all(query.to, query.from, query.exclude ? Number(query.exclude) : null), user, ss);
 });
 
 // guests
@@ -189,14 +224,15 @@ R('PUT', '/api/guests/:id', FRONT, ({ params, body }) => {
 });
 
 // reservations
-const RES_SQL = `SELECT r.*, g.name guest_name, g.phone guest_phone, rm.number room_number, rt.name room_type,
+const RES_SQL = `SELECT r.*, g.name guest_name, g.phone guest_phone, rm.number room_number, rt.name room_type, rt.net_price type_net_price,
   (SELECT id FROM invoices WHERE reservation_id=r.id) invoice_id
   FROM reservations r JOIN guests g ON g.id=r.guest_id JOIN rooms rm ON rm.id=r.room_id JOIN room_types rt ON rt.id=rm.type_id`;
-R('GET', '/api/reservations', FRONT.concat('accountant'), ({ query }) => {
+R('GET', '/api/reservations', FRONT.concat('accountant'), ({ query, ss }) => {
   const w = [], a = [];
   if (query.status) { w.push('r.status=?'); a.push(query.status); }
   if (query.q) { w.push('(g.name LIKE ? OR rm.number LIKE ? OR g.phone LIKE ?)'); a.push(...Array(3).fill('%' + query.q + '%')); }
-  return db.prepare(RES_SQL + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ' ORDER BY r.check_in DESC, r.id DESC LIMIT 500').all(...a);
+  return db.prepare(RES_SQL + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ' ORDER BY r.check_in DESC, r.id DESC LIMIT 500').all(...a)
+    .map(r => scrub(ss ? { ...r, ms_rate: r.rate, rate: netRate(r) } : r));
 });
 function assertRoomFree(roomId, ci, co, exclude) {
   const room = db.prepare('SELECT * FROM rooms WHERE id=?').get(roomId);
@@ -222,8 +258,9 @@ R('POST', '/api/reservations', FRONT, ({ body }) => tx(() => {
   if (!isDate(body.check_in) || !isDate(body.check_out) || body.check_out <= body.check_in) throw bad('Check-out must be after check-in');
   const room = assertRoomFree(body.room_id, body.check_in, body.check_out);
   const rate = body.rate !== undefined && body.rate !== '' ? num(body.rate, 'rate') : db.prepare('SELECT price FROM room_types WHERE id=?').get(room.type_id).price;
-  const id = db.prepare('INSERT INTO reservations(guest_id,room_id,check_in,check_out,adults,rate,notes) VALUES(?,?,?,?,?,?,?)')
-    .run(body.guest_id, body.room_id, body.check_in, body.check_out, body.adults || 1, rate, body.notes || '').lastInsertRowid;
+  const tnet = db.prepare('SELECT net_price FROM room_types WHERE id=?').get(room.type_id).net_price; // SS net-rate snapshot
+  const id = db.prepare('INSERT INTO reservations(guest_id,room_id,check_in,check_out,adults,rate,notes,net_rate) VALUES(?,?,?,?,?,?,?,?)')
+    .run(body.guest_id, body.room_id, body.check_in, body.check_out, body.adults || 1, rate, body.notes || '', tnet).lastInsertRowid;
   if (body.checkin_now) doCheckin(id);
   return { id };
 }));
@@ -236,9 +273,10 @@ R('PUT', '/api/reservations/:id', FRONT, ({ params, body }) => tx(() => {
   if (r.status === 'confirmed') {
     const ci = body.check_in || r.check_in, rid = body.room_id || r.room_id;
     if (!isDate(ci) || co <= ci) throw bad('Invalid dates');
-    assertRoomFree(rid, ci, co, r.id);
-    db.prepare('UPDATE reservations SET room_id=?,check_in=?,check_out=?,adults=?,rate=?,notes=? WHERE id=?')
-      .run(rid, ci, co, body.adults || r.adults, body.rate !== undefined ? num(body.rate, 'rate') : r.rate, body.notes ?? r.notes, r.id);
+    const room = assertRoomFree(rid, ci, co, r.id);
+    const tnet = rid === r.room_id ? r.net_rate : db.prepare('SELECT net_price FROM room_types WHERE id=?').get(room.type_id).net_price;
+    db.prepare('UPDATE reservations SET room_id=?,check_in=?,check_out=?,adults=?,rate=?,notes=?,net_rate=? WHERE id=?')
+      .run(rid, ci, co, body.adults || r.adults, body.rate !== undefined ? num(body.rate, 'rate') : r.rate, body.notes ?? r.notes, tnet, r.id);
   } else { // in-house: only extend/shorten stay and notes
     assertRoomFree(r.room_id, r.check_in, co, r.id);
     db.prepare('UPDATE reservations SET check_out=?,notes=? WHERE id=?').run(co, body.notes ?? r.notes, r.id);
@@ -268,7 +306,7 @@ R('POST', '/api/reservations/:id/checkout', FRONT, ({ params, body, user }) => t
   db.prepare("UPDATE rooms SET status='cleaning' WHERE id=?").run(r.room_id);
   return { ok: true };
 }));
-R('GET', '/api/reservations/:id/folio', FRONT.concat('accountant'), ({ params }) => folio(params.id));
+R('GET', '/api/reservations/:id/folio', FRONT.concat('accountant'), ({ params, ss }) => folio(params.id, ss));
 R('POST', '/api/reservations/:id/invoice', FRONT.concat('accountant'), ({ params }) => { folio(params.id); ensureInvoice(params.id); return folio(params.id); });
 R('POST', '/api/reservations/:id/charges', FRONT, ({ params, body }) => {
   need(body, 'description', 'amount');
@@ -288,11 +326,12 @@ R('DELETE', '/api/charges/:id', MGMT.concat('receptionist'), ({ params }) => {
 });
 
 // invoices & payments
-R('GET', '/api/invoices', FRONT.concat('accountant'), ({ query }) => {
+R('GET', '/api/invoices', FRONT.concat('accountant'), ({ query, ss }) => {
   let rows = db.prepare('SELECT reservation_id, created FROM invoices ORDER BY id DESC LIMIT 500').all().map(i => {
-    const f = folio(i.reservation_id);
+    const f = folio(i.reservation_id, ss);
     return { id: f.invoice.id, number: f.invoice.number, reservation_id: i.reservation_id, created: i.created,
-      guest_name: f.reservation.guest_name, room_number: f.reservation.room_number, total: f.total, paid: f.paid, balance: f.balance, status: f.status };
+      guest_name: f.reservation.guest_name, room_number: f.reservation.room_number, total: f.total, paid: f.paid, balance: f.balance, status: f.status,
+      ...(ss ? { ms_total: f.msTotal, diff: f.diff } : {}) };
   });
   if (query.status) rows = rows.filter(r => r.status === query.status);
   if (query.q) rows = rows.filter(r => (r.number + r.guest_name + r.room_number).toLowerCase().includes(query.q.toLowerCase()));
@@ -333,6 +372,11 @@ R('GET', '/api/reports/financial', FIN, ({ query }) => {
   const stays = db.prepare(`SELECT COUNT(*) n FROM reservations WHERE status IN ('checked_in','checked_out') AND check_in<=? AND check_out>=?`).get(to, from).n;
   const outstanding = allFolios().filter(f => f.balance > 0.004).reduce((s, f) => s + f.balance, 0);
   return { from, to, total: money(rows.reduce((s, r) => s + r.amount, 0)), byMethod, byDay, stays, outstanding: money(outstanding), payments: rows };
+});
+
+R('GET', '/api/reports/net', MGMT, ({ query }) => {
+  const from = isDate(query.from) ? query.from : today().slice(0, 8) + '01', to = isDate(query.to) ? query.to : today();
+  return netReport(from, to);
 });
 
 // users
@@ -392,11 +436,18 @@ const handler = async (req, res) => {
         if (!user) throw new HttpError(401, 'Please sign in');
         if (!route.roles.includes(user.role)) throw new HttpError(403, 'You do not have permission');
       }
+      // Second System (SS): read-only, Manager/Admin only, enforced here regardless of what the client shows
+      let ss = false;
+      if (route.roles && String(req.headers['x-system'] || '').toUpperCase() === 'SS') {
+        if (!MGMT.includes(user.role)) throw new HttpError(403, 'Second System is only for Manager/Admin', 'ss_denied');
+        if (req.method !== 'GET') throw new HttpError(403, 'Second System is read-only. Switch to Main System to make changes.', 'ss_readonly');
+        ss = true;
+      }
       // CSRF defence in depth: state-changing requests must come from the same origin
       if (req.method !== 'GET' && req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) throw new HttpError(403, 'Bad origin');
       const body = req.method === 'GET' ? {} : await readBody(req);
       const params = { ...route.re.exec(url.pathname).groups };
-      const out = route.fn({ req, params, query: Object.fromEntries(url.searchParams), body, user }, res);
+      const out = route.fn({ req, params, query: Object.fromEntries(url.searchParams), body, user, ss }, res);
       return send(200, out);
     }
     // static files
@@ -408,7 +459,7 @@ const handler = async (req, res) => {
     fs.createReadStream(file).pipe(res);
   } catch (e) {
     if (!(e instanceof HttpError)) console.error(e);
-    send(e.status || 500, { error: e.status ? e.message : 'Server error' });
+    send(e.status || 500, { error: e.status ? e.message : 'Server error', code: e.code });
   }
 };
 // On Vercel the platform calls the exported handler; locally we run our own server.
