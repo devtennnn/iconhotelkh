@@ -32,6 +32,7 @@ const I18N = {
     confirm_checkout: 'Confirm check-out for this guest?', confirm_cancel: 'Cancel this reservation?', available_rooms: 'Available rooms',
     no_rooms: 'No rooms available for these dates', set_status: 'Set status', edit_stay: 'Edit stay', create_invoice: 'Create invoice',
     invoice_no: 'Invoice No.', thanks: 'Thank you for staying with us!', qr_unavailable: 'QR library unavailable offline — use this payload:',
+    welcome_back: 'Welcome back', login_sub: 'Sign in to manage the hotel', good_morning: 'Good morning', good_afternoon: 'Good afternoon', good_evening: 'Good evening', occupancy: 'Occupancy',
     in: 'In', out: 'Out', active_yes: 'Active', active_no: 'Disabled', pass_changed: 'Password changed', today: 'Today',
   },
   km: {
@@ -67,6 +68,7 @@ const I18N = {
     confirm_checkout: 'បញ្ជាក់ការចាកចេញរបស់ភ្ញៀវនេះ?', confirm_cancel: 'បោះបង់ការកក់នេះ?', available_rooms: 'បន្ទប់ទំនេរ',
     no_rooms: 'គ្មានបន្ទប់ទំនេរសម្រាប់កាលបរិច្ឆេទទាំងនេះ', set_status: 'កំណត់ស្ថានភាព', edit_stay: 'កែប្រែការស្នាក់', create_invoice: 'បង្កើតវិក្កយបត្រ',
     invoice_no: 'លេខវិក្កយបត្រ', thanks: 'សូមអរគុណដែលបានស្នាក់នៅជាមួយយើងខ្ញុំ!', qr_unavailable: 'មិនអាចបង្ហាញ QR ពេលគ្មានអ៊ីនធឺណិត — ប្រើកូដនេះ៖',
+    welcome_back: 'សូមស្វាគមន៍', login_sub: 'ចូលប្រព័ន្ធដើម្បីគ្រប់គ្រងសណ្ឋាគារ', good_morning: 'អរុណសួស្តី', good_afternoon: 'ទិវាសួស្តី', good_evening: 'សាយ័ណ្ហសួស្តី', occupancy: 'អត្រាបន្ទប់មានភ្ញៀវ',
     in: 'ចូល', out: 'ចេញ', active_yes: 'សកម្ម', active_no: 'បិទ', pass_changed: 'បានប្តូរពាក្យសម្ងាត់', today: 'ថ្ងៃនេះ',
   },
 };

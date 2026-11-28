@@ -7,16 +7,32 @@ const addDays = (s, n) => { const d = new Date(s); d.setDate(d.getDate() + n); r
 const badge = s => `<span class="badge b-${esc(s)}">${esc(t(s))}</span>`;
 
 const S = { user: null, view: 'dashboard', settings: {} };
+const IC = {
+  dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  frontdesk: '<path d="M4 18h16M6 18a6 6 0 0 1 12 0M12 8V6M10 6h4"/>',
+  reservations: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>',
+  rooms: '<path d="M3 18V8M21 18v-5a3 3 0 0 0-3-3H8a3 3 0 0 0-3 3M3 18h18M3 15h18"/>',
+  guests: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/>',
+  invoices: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  reports: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  users: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+};
+const ico = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 const NAV = [
-  ['dashboard', '🏠', ['admin', 'manager', 'receptionist', 'accountant']],
-  ['frontdesk', '🛎️', ['admin', 'manager', 'receptionist']],
-  ['reservations', '📅', ['admin', 'manager', 'receptionist']],
-  ['rooms', '🛏️', ['admin', 'manager', 'receptionist', 'accountant']],
-  ['guests', '👥', ['admin', 'manager', 'receptionist']],
-  ['invoices', '🧾', ['admin', 'manager', 'receptionist', 'accountant']],
-  ['reports', '📊', ['admin', 'manager', 'accountant']],
-  ['users', '🔑', ['admin']],
-  ['settings', '⚙️', ['admin']],
+  ['dashboard', ['admin', 'manager', 'receptionist', 'accountant']],
+  ['frontdesk', ['admin', 'manager', 'receptionist']],
+  ['reservations', ['admin', 'manager', 'receptionist']],
+  ['rooms', ['admin', 'manager', 'receptionist', 'accountant']],
+  ['guests', ['admin', 'manager', 'receptionist']],
+  ['invoices', ['admin', 'manager', 'receptionist', 'accountant']],
+  ['reports', ['admin', 'manager', 'accountant']],
+  ['users', ['admin']],
+  ['settings', ['admin']],
 ];
 const can = (...roles) => roles.includes(S.user.role);
 
@@ -38,10 +54,18 @@ function modal(title, bodyHtml, { wide = false, footer = '' } = {}) {
   const ov = document.createElement('div'); ov.className = 'ov';
   ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''}"><header><h3>${title}</h3><button class="x noprint" type="button">×</button></header>
     <div class="body">${bodyHtml}</div>${footer ? `<footer class="noprint">${footer}</footer>` : ''}</div>`;
-  const close = () => ov.remove();
+  const onKey = e => { if (e.key === 'Escape' && ov === [...document.querySelectorAll('#modal-root .ov')].pop()) close(); };
+  const close = () => { document.removeEventListener('keydown', onKey); ov.remove(); };
   $('.x', ov).onclick = close;
+  $('.x', ov).setAttribute('aria-label', t('close'));
+  let downOnBg = false;
+  ov.onmousedown = e => { downOnBg = e.target === ov; };
+  ov.onclick = e => { if (downOnBg && e.target === ov) close(); };
+  document.addEventListener('keydown', onKey);
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
   $('#modal-root').appendChild(ov);
   ov.close = close;
+  $('input:not([disabled]):not([type=hidden]),select', ov)?.focus();
   return ov;
 }
 const F = (name, label, val = '', type = 'text', extra = '') =>
@@ -57,41 +81,52 @@ async function render() {
   const app = $('#app');
   document.documentElement.lang = LANG === 'km' ? 'km' : 'en';
   if (!S.user) return renderLogin(app);
-  const items = NAV.filter(n => n[2].includes(S.user.role));
+  const items = NAV.filter(n => n[1].includes(S.user.role));
   if (!items.find(n => n[0] === S.view)) S.view = 'dashboard';
+  const dateStr = new Date().toLocaleDateString(LANG === 'km' ? 'km-KH' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   app.innerHTML = `<div class="layout"><aside class="side" id="side">
       <div class="brand"><img src="logo.png" alt="ICON Hotel"></div>
-      <nav class="nav">${items.map(n => `<a data-v="${n[0]}" class="${n[0] === S.view ? 'on' : ''}">${n[1]} ${t(n[0])}</a>`).join('')}</nav>
-      <div class="me"><b>${esc(S.user.full_name)}</b><small>${t(S.user.role)}</small>
-        <div class="row" style="margin-top:8px"><button class="btn sm sec" id="pw">🔒</button><button class="btn sm sec" id="out">${t('logout')}</button></div></div>
-    </aside>
-    <div class="main"><div class="top"><div class="row"><button class="btn sec sm menu-btn" id="menu">☰</button><h1>${t(S.view)}</h1></div>
+      <nav class="nav">${items.map(n => `<a data-v="${n[0]}" role="button" tabindex="0" class="${n[0] === S.view ? 'on' : ''}">${ico(n[0])}<span>${t(n[0])}</span></a>`).join('')}</nav>
+      <div class="me"><div class="avatar">${esc(S.user.full_name.trim().charAt(0).toUpperCase())}</div>
+        <div class="who"><b>${esc(S.user.full_name)}</b><small>${t(S.user.role)}</small></div>
+        <button class="icon-btn" id="pw" title="${t('change_password')}" aria-label="${t('change_password')}">${ico('lock')}</button>
+        <button class="icon-btn" id="out" title="${t('logout')}" aria-label="${t('logout')}">${ico('out')}</button></div>
+    </aside><div class="scrim" id="scrim"></div>
+    <div class="main"><div class="top"><div class="row"><button class="icon-btn menu-btn" id="menu" aria-label="Menu" style="background:var(--surface2);color:var(--ink)">${ico('menu')}</button>
+      <div><h1>${t(S.view)}</h1><div class="date">${esc(dateStr)}</div></div></div>
       <div class="row"><span class="lang">${langBtns()}</span></div></div>
       <div class="content" id="content"></div></div></div>`;
-  app.querySelectorAll('.nav a').forEach(a => a.onclick = () => { S.view = a.dataset.v; render(); });
-  $('#menu').onclick = () => $('#side').classList.toggle('open');
+  const side = $('#side'), scrim = $('#scrim');
+  const toggle = open => { side.classList.toggle('open', open); scrim.classList.toggle('show', open); };
+  const go = v => { S.view = v; render(); };
+  app.querySelectorAll('.nav a').forEach(a => {
+    a.onclick = () => go(a.dataset.v);
+    a.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(a.dataset.v); } };
+  });
+  $('#menu').onclick = () => toggle(!side.classList.contains('open'));
+  scrim.onclick = () => toggle(false);
   $('#out').onclick = async () => { await api('/logout', 'POST'); S.user = null; render(); };
   $('#pw').onclick = changePassword;
   bindLang();
   S.settings = await api('/settings').catch(() => ({}));
   await guard(VIEWS[S.view])($('#content'));
 }
-const langBtns = () => `<button data-l="en" class="${LANG === 'en' ? 'on' : ''}">EN</button> <button data-l="km" class="${LANG === 'km' ? 'on' : ''}">ខ្មែរ</button>`;
+const langBtns = () => `<span class="seg"><button data-l="en" class="${LANG === 'en' ? 'on' : ''}">EN</button><button data-l="km" class="${LANG === 'km' ? 'on' : ''}">ខ្មែរ</button></span>`;
 function bindLang(root = document) {
   root.querySelectorAll('.lang button').forEach(b => b.onclick = () => { LANG = b.dataset.l; localStorage.setItem('lang', LANG); render(); });
 }
 function renderLogin(app) {
-  app.innerHTML = `<div class="login"><form class="card" id="lf"><div style="text-align:center"><img src="logo.png" alt="ICON Hotel" style="width:150px;background:#2b2b2b;border-radius:12px;padding:12px"></div>
-    <p style="color:var(--mute);margin-top:0">${t('app_sub')}</p>
-    <div class="err-t" id="le"></div>${F('username', t('username'), '', 'text', 'autofocus required autocomplete="username"')}
+  app.innerHTML = `<div class="login"><div class="art"><img src="logo.png" alt="ICON Hotel"><p>${t('app_sub')}</p></div>
+    <div class="pane"><form id="lf"><h1>${t('welcome_back')}</h1><p class="sub">${t('login_sub')}</p>
+    <div class="err-t" id="le" role="alert"></div>${F('username', t('username'), '', 'text', 'autofocus required autocomplete="username"')}
     ${F('password', t('password'), '', 'password', 'required autocomplete="current-password"')}
-    <button class="btn" style="width:100%">${t('login')}</button>
-    <div class="lang" style="text-align:center;margin-top:14px">${langBtns()}</div></form></div>`;
+    <button class="btn" id="lb">${t('login')}</button>
+    <div class="lang" style="text-align:center;margin-top:18px">${langBtns()}</div></form></div></div>`;
   bindLang(app);
   $('#lf').onsubmit = async e => {
-    e.preventDefault();
+    e.preventDefault(); $('#lb').disabled = true;
     try { S.user = await api('/login', 'POST', formData(e.target)); S.view = 'dashboard'; render(); }
-    catch (er) { $('#le').textContent = er.message; }
+    catch (er) { $('#le').textContent = er.message; $('#lb').disabled = false; }
   };
 }
 function changePassword() {
@@ -108,23 +143,37 @@ const tcls = n => /^2 Beds View/i.test(n) ? 'tv' : /^2 Beds No/i.test(n) ? 'tn' 
 VIEWS.dashboard = async el => {
   const d = await api('/dashboard');
   const r = d.rooms, occ = d.totalRooms ? Math.round(((r.occupied || 0) / d.totalRooms) * 100) : 0;
-  const card = (n, l) => `<div class="stat"><div class="n">${n}</div><div class="l">${t(l)}</div></div>`;
-  el.innerHTML = `<div class="cards">${card(d.totalRooms, 'rooms_total')}${card(r.available || 0, 'available')}${card(r.occupied || 0, 'occupied')}
-    ${card(r.cleaning || 0, 'cleaning')}${card(r.maintenance || 0, 'maintenance')}</div>
-    <div class="cards">${card(d.arrivals, 'arrivals')}${card(d.departures, 'departures')}${card(d.inHouse, 'in_house')}
-    ${card(usd(d.revenueToday), 'revenue_today')}${card(usd(d.revenueMonth), 'revenue_month')}${card(usd(d.unpaid), 'unpaid_total')}</div>
-    <div class="card"><b>${t('occupied')}: ${occ}%</b><div class="bar"><i style="width:${occ}%"></i></div></div>`;
+  const card = (n, l, k = '') => `<div class="stat ${k}"><div class="n">${n}</div><div class="l">${t(l)}</div></div>`;
+  const hr = new Date().getHours(), greet = hr < 12 ? 'good_morning' : hr < 18 ? 'good_afternoon' : 'good_evening';
+  const C = 2 * Math.PI * 46, dash = C * occ / 100;
+  const leg = [['available', 'var(--ok)'], ['occupied', 'var(--info)'], ['cleaning', 'var(--warn)'], ['maintenance', 'var(--bad)']]
+    .map(([k, c]) => `<div><span><i style="background:${c}"></i>${t(k)}</span><b>${r[k] || 0}</b></div>`).join('');
+  const frontdesk = can('admin', 'manager', 'receptionist');
+  el.innerHTML = `<div class="hero">
+      <div class="card welcome"><div><h2>${t(greet)}, ${esc(S.user.full_name.split(' ')[0])}</h2>
+        <p>${d.arrivals} ${t('arrivals').toLowerCase()} · ${d.departures} ${t('departures').toLowerCase()} · ${d.inHouse} ${t('in_house').toLowerCase()}</p></div>
+        ${frontdesk ? `<div class="row"><button class="btn gold" id="q-wi">${ico('plus')} ${t('walk_in')}</button><button class="btn" id="q-nr">${ico('reservations')} ${t('new_reservation')}</button><button class="btn" id="q-fd">${ico('frontdesk')} ${t('frontdesk')}</button></div>` : ''}</div>
+      <div class="card ring"><svg viewBox="0 0 120 120" role="img" aria-label="${t('occupancy')} ${occ}%"><circle class="bg" cx="60" cy="60" r="46"/><circle class="fg" cx="60" cy="60" r="46" stroke-dasharray="${dash} ${C}" ${occ ? "" : "stroke-opacity=0"}/></svg>
+        <div class="grow"><div class="pct">${occ}%</div><div style="color:var(--mute);margin-bottom:10px">${t('occupancy')} · ${d.totalRooms} ${t('rooms_total').toLowerCase()}</div><div class="legend">${leg}</div></div></div></div>
+    <div class="cards">${card(d.arrivals, 'arrivals', 'k-info')}${card(d.departures, 'departures', 'k-warn')}${card(d.inHouse, 'in_house', 'k-ok')}</div>
+    <div class="cards">${card(usd(d.revenueToday), 'revenue_today', 'k-gold')}${card(usd(d.revenueMonth), 'revenue_month', 'k-gold')}${card(usd(d.unpaid), 'unpaid_total', 'k-bad')}</div>`;
+  if (frontdesk) {
+    $('#q-fd', el).onclick = () => { S.view = 'frontdesk'; render(); };
+    $('#q-wi', el).onclick = () => resForm({ walkin: true }, render);
+    $('#q-nr', el).onclick = () => resForm({}, render);
+  }
 };
 
 /* Rooms */
 VIEWS.rooms = async el => {
   const [rooms, types] = await Promise.all([api('/rooms'), api('/room-types')]);
   const mg = can('admin', 'manager');
-  el.innerHTML = `<div class="row" style="margin-bottom:14px">${mg ? `<button class="btn" id="ar">+ ${t('add_room')}</button><button class="btn sec" id="rt">${t('room_types')}</button>` : ''}
+  el.innerHTML = `<div class="toolbar">${mg ? `<button class="btn" id="ar">+ ${t('add_room')}</button><button class="btn sec" id="rt">${t('room_types')}</button>` : ''}
     <span class="grow"></span>${['available', 'occupied', 'cleaning', 'maintenance'].map(s => badge(s)).join(' ')}</div>
-    <div class="rooms-board">${[...new Set(rooms.map(r=>r.floor))].sort((x,y)=>x-y).map(f=>`<div class="floor"><span class="fl">${t('floor')} ${f}</span>${rooms.filter(r=>r.floor==f).map(r=>`<div class="rt ${tcls(r.type_name)} s-${r.status}" data-id="${r.id}" title="${esc(r.type_name)} · ${usd(r.price)} · ${t(r.status)}">${esc(r.number)}</div>`).join('')}</div>`).join('')}${types.map(x=>`<span class="rt ${tcls(x.name)} lg">${esc(x.name)} ${usd(x.price)}</span>`).join(' ')}</div>`;
+    <div class="rooms-board">${[...new Set(rooms.map(r => r.floor))].sort((x, y) => x - y).map(f => `<div class="floor"><span class="fl">${t('floor')}<b>${f}</b></span><div class="rooms">${rooms.filter(r => r.floor == f).map(r => `<div class="rt ${tcls(r.type_name)} s-${r.status}" role="button" tabindex="0" data-id="${r.id}" title="${esc(r.type_name)} · ${usd(r.price)} · ${t(r.status)}">${esc(r.number)}<small>${usd(r.price)}</small></div>`).join('')}</div></div>`).join('')}
+    <div class="types">${types.map(x => `<span class="rt ${tcls(x.name)} lg">${esc(x.name)} · ${usd(x.price)}</span>`).join('')}</div></div>`;
   const stat = ['available', 'occupied', 'cleaning', 'maintenance'].map(s => [s, t(s)]);
-  el.querySelectorAll('.rt[data-id]').forEach(c => c.onclick = () => {
+  el.querySelectorAll('.rt[data-id]').forEach(c => { c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; c.onclick = () => {
     const r = rooms.find(x => x.id == c.dataset.id);
     const body = mg ? `<form id="f">${F('number', t('number'), r.number, 'text', 'required')}${F('floor', t('floor'), r.floor, 'number')}
         ${sel('type_id', t('room_type'), types.map(x => [x.id, `${x.name} (${usd(x.price)})`]), r.type_id)}${sel('status', t('status'), stat, r.status)}</form>`
@@ -132,7 +181,7 @@ VIEWS.rooms = async el => {
     const m = modal(`${t('room')} ${esc(r.number)}`, body, { footer: `${mg ? `<button class="btn bad" type="button" id="d">${t('delete')}</button>` : ''}<button class="btn" id="s">${t('save')}</button>` });
     $('#s', m).onclick = guard(async () => { await api('/rooms/' + r.id, 'PUT', formData($('#f', m))); m.close(); render(); });
     if (mg) $('#d', m).onclick = guard(async () => { if (confirmBox(t('delete') + '?')) { await api('/rooms/' + r.id, 'DELETE'); m.close(); render(); } });
-  });
+  }; });
   if (mg) {
     $('#ar', el).onclick = () => {
       const m = modal(t('add_room'), `<form id="f">${F('number', t('number'), '', 'text', 'required')}${F('floor', t('floor'), 1, 'number')}${sel('type_id', t('room_type'), types.map(x => [x.id, `${x.name} (${usd(x.price)})`]), types[0]?.id)}</form>`,
@@ -155,7 +204,7 @@ function roomTypes(types) {
 
 /* Guests */
 VIEWS.guests = async el => {
-  el.innerHTML = `<div class="row" style="margin-bottom:14px"><input id="q" placeholder="${t('search')}" style="max-width:300px"><button class="btn" id="add">+ ${t('add_guest')}</button></div><div id="list"></div>`;
+  el.innerHTML = `<div class="toolbar"><input id="q" placeholder="${t('search')}" style="max-width:300px"><button class="btn" id="add">+ ${t('add_guest')}</button></div><div id="list"></div>`;
   const load = guard(async () => {
     const gs = await api('/guests?q=' + encodeURIComponent($('#q').value));
     $('#list').innerHTML = table([[t('name')], [t('phone')], [t('email')], [t('id_number')], [t('nationality')], ['']],
@@ -179,7 +228,7 @@ async function guestForm(id, done, onSaved) {
 
 /* Reservations */
 VIEWS.reservations = async el => {
-  el.innerHTML = `<div class="row" style="margin-bottom:14px"><input id="q" placeholder="${t('search')}" style="max-width:260px">
+  el.innerHTML = `<div class="toolbar"><input id="q" placeholder="${t('search')}" style="max-width:260px">
     <select id="st" style="max-width:180px"><option value="">${t('all')}</option>${['confirmed', 'checked_in', 'checked_out', 'cancelled'].map(s => `<option value="${s}">${t(s)}</option>`).join('')}</select>
     <span class="grow"></span><button class="btn gold" id="wi">${t('walk_in')}</button><button class="btn" id="nr">+ ${t('new_reservation')}</button></div><div id="list"></div>`;
   const load = guard(async () => {
@@ -200,8 +249,8 @@ function resButtons(r) {
   const b = (a, l, c = 'sec') => `<button class="btn sm ${c}" data-a="${a}" data-id="${r.id}">${l}</button>`;
   let h = '';
   if (r.status === 'confirmed') h += b('in', t('do_checkin'), 'ok') + ' ' + b('edit', t('edit')) + ' ' + b('cancel', t('cancel_res'), 'bad');
-  if (r.status === 'checked_in') h += b('inv', '🧾 ' + t('invoice')) + ' ' + b('out', t('do_checkout'), 'warn') + ' ' + b('edit', t('edit_stay'));
-  if (r.status === 'checked_out' && r.invoice_id) h += b('inv', '🧾 ' + t('invoice'));
+  if (r.status === 'checked_in') h += b('inv', t('invoice')) + ' ' + b('out', t('do_checkout'), 'warn') + ' ' + b('edit', t('edit_stay'));
+  if (r.status === 'checked_out' && r.invoice_id) h += b('inv', t('invoice'));
   return h;
 }
 function bindResActions(root, rs, reload) {
@@ -267,7 +316,7 @@ async function resForm({ res, walkin }, done) {
 /* Check-in / Check-out */
 VIEWS.frontdesk = async el => {
   let tab = 'arr';
-  el.innerHTML = `<div class="row" style="margin-bottom:14px"><div class="tabs" id="tabs" style="margin:0"></div><span class="grow"></span>
+  el.innerHTML = `<div class="toolbar"><div class="tabs" id="tabs" style="margin:0"></div><span class="grow"></span>
     <button class="btn gold" id="wi">${t('walk_in')}</button></div><div id="list"></div>`;
   const load = guard(async () => {
     $('#tabs').innerHTML = [['arr', 'arrivals'], ['in', 'in_house'], ['dep', 'departures']].map(([k, l]) => `<button data-k="${k}" class="${k === tab ? 'on' : ''}">${t(l)}</button>`).join('');
@@ -283,7 +332,7 @@ VIEWS.frontdesk = async el => {
 
 /* Invoices */
 VIEWS.invoices = async el => {
-  el.innerHTML = `<div class="row" style="margin-bottom:14px"><input id="q" placeholder="${t('search')}" style="max-width:260px">
+  el.innerHTML = `<div class="toolbar"><input id="q" placeholder="${t('search')}" style="max-width:260px">
     <select id="st" style="max-width:180px"><option value="">${t('all')}</option>${['unpaid', 'partial', 'paid'].map(s => `<option value="${s}">${t(s)}</option>`).join('')}</select></div><div id="list"></div>`;
   const load = guard(async () => {
     const rows = await api(`/invoices?status=${$('#st').value}&q=${encodeURIComponent($('#q').value)}`);
@@ -323,7 +372,7 @@ async function openFolio(resId, done) {
         ${!closed ? `<form id="cf" class="row grow"><input name="description" placeholder="${t('description')}" required style="flex:3"><input name="qty" type="number" value="1" step="0.5" style="flex:1" title="${t('qty')}">
           <input name="amount" type="number" step="0.01" placeholder="${t('amount')}" required style="flex:1"><button class="btn sec">${t('add_charge')}</button></form>` : ''}
         ${can('admin', 'manager') && !closed ? `<form id="df" class="row"><input name="discount" type="number" step="0.01" min="0" value="${f.discount}" style="width:100px" title="${t('discount')}"><button class="btn sec">${t('discount')}</button></form>` : ''}</div>`;
-    const foot = `<button class="btn sec" id="pr">🖨 ${t('print')}</button>${f.balance > 0.004 && r.status !== 'cancelled' ? `<button class="btn ok" id="pay">💵 ${t('pay')}</button>` : ''}
+    const foot = `<button class="btn sec" id="pr">${t('print')}</button>${f.balance > 0.004 && r.status !== 'cancelled' ? `<button class="btn ok" id="pay">${t('pay')}</button>` : ''}
       ${r.status === 'checked_in' && can('admin', 'manager', 'receptionist') ? `<button class="btn warn" id="co">${t('do_checkout')}</button>` : ''}`;
     if (m) m.close();
     m = modal(`${t('invoice')} ${f.invoice.number}`, html, { wide: true, footer: foot });
@@ -343,7 +392,7 @@ function payDialog(f, onPaid) {
   const m = modal(t('pay') + ' – ' + f.invoice.number, `<form id="f">
     <div class="field"><label>${t('balance')}</label><b style="font-size:20px">${usd(f.balance)}</b></div>
     <div class="field"><label>${t('method')}</label><div class="paybtns" id="mt">
-      ${['CASH', 'KHQR', 'VISA'].map((x, i) => `<label style="display:flex;gap:6px;align-items:center;color:var(--ink);font-size:14px"><input type="radio" name="method" value="${x}" style="width:auto" ${i === 0 ? 'checked' : ''}> ${t(x.toLowerCase())}</label>`).join('')}</div></div>
+      ${['CASH', 'KHQR', 'VISA'].map((x, i) => `<label><input type="radio" name="method" value="${x}" style="width:auto" ${i === 0 ? 'checked' : ''}> ${t(x.toLowerCase())}</label>`).join('')}</div></div>
     ${F('amount', t('amount'), f.balance.toFixed(2), 'number', 'step="0.01" min="0.01" required')}
     <div id="refbox"></div><div id="qrbox"></div></form>`, { footer: `<button class="btn ok" id="s">${t('confirm_received')}</button>` });
   const form = $('#f', m);
@@ -372,7 +421,7 @@ function payDialog(f, onPaid) {
 /* Financial report */
 VIEWS.reports = async el => {
   const td = todayStr();
-  el.innerHTML = `<div class="row" style="margin-bottom:14px"><div><label>${t('from')}</label><input type="date" id="from" value="${td.slice(0, 8)}01"></div>
+  el.innerHTML = `<div class="toolbar"><div><label>${t('from')}</label><input type="date" id="from" value="${td.slice(0, 8)}01"></div>
     <div><label>${t('to')}</label><input type="date" id="to" value="${td}"></div><button class="btn" id="run" style="align-self:flex-end">${t('run')}</button>
     <button class="btn sec" id="csv" style="align-self:flex-end">${t('export_csv')}</button></div><div id="out"></div>`;
   let data;
@@ -403,7 +452,7 @@ VIEWS.reports = async el => {
 VIEWS.users = async el => {
   const roles = ['admin', 'manager', 'receptionist', 'accountant'];
   const us = await api('/users');
-  el.innerHTML = `<div class="row" style="margin-bottom:14px"><button class="btn" id="add">+ ${t('new_user')}</button></div>` +
+  el.innerHTML = `<div class="toolbar"><button class="btn" id="add">${ico('plus')} ${t('new_user')}</button></div>` +
     table([[t('username')], [t('full_name')], [t('role')], [t('status')], ['']], us.map(u => `<tr><td>${esc(u.username)}</td><td>${esc(u.full_name)}</td><td>${t(u.role)}</td>
       <td><span class="badge ${u.active ? 'b-available' : 'b-cancelled'}">${t(u.active ? 'active_yes' : 'active_no')}</span></td><td><button class="btn sm sec" data-id="${u.id}">${t('edit')}</button></td></tr>`));
   const form = u => {
