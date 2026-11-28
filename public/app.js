@@ -65,7 +65,7 @@ function modal(title, bodyHtml, { wide = false, footer = '' } = {}) {
   ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
   $('#modal-root').appendChild(ov);
   ov.close = close;
-  $('input:not([disabled]):not([type=hidden]),select', ov)?.focus();
+  if (matchMedia('(pointer:fine)').matches) $('input:not([disabled]):not([type=hidden]),select', ov)?.focus(); // skip on touch: avoids popping the keyboard
   return ov;
 }
 const F = (name, label, val = '', type = 'text', extra = '') =>
@@ -73,7 +73,11 @@ const F = (name, label, val = '', type = 'text', extra = '') =>
 const sel = (name, label, opts, val, extra = '') =>
   `<div class="field"><label>${esc(label)}</label><select name="${name}" ${extra}>${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
 const formData = el => Object.fromEntries(new FormData(el).entries());
-const table = (heads, rows) => `<div class="tablewrap"><table><thead><tr>${heads.map(h => `<th class="${h[1] || ''}">${h[0]}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.join('') : `<tr><td colspan="${heads.length}" class="empty">${t('no_data')}</td></tr>`}</tbody></table></div>`;
+const stripTags = h => String(h || '').replace(/<[^>]*>/g, '').trim();
+const table = (heads, rows) => {
+  const labelled = rows.map(r => { let i = 0; return r.replace(/<td(?=[\s>])/g, () => `<td data-l="${esc(stripTags(heads[i++]?.[0]))}"`); });
+  return `<div class="tablewrap stack"><table><thead><tr>${heads.map(h => `<th class="${h[1] || ''}">${h[0]}</th>`).join('')}</tr></thead><tbody>${rows.length ? labelled.join('') : `<tr><td colspan="${heads.length}" class="empty">${t('no_data')}</td></tr>`}</tbody></table></div>`;
+};
 const confirmBox = (msg) => confirm(msg);
 
 /* ---------- shell ---------- */
@@ -242,7 +246,7 @@ VIEWS.reservations = async el => {
 };
 function resTable(rs) {
   return table([[t('guest')], [t('room')], [t('check_in')], [t('check_out')], [t('rate'), 'r'], [t('status')], ['']],
-    rs.map(r => `<tr><td>${esc(r.guest_name)}</td><td>${esc(r.room_number)} <small>${esc(r.room_type)}</small></td><td>${r.check_in}</td><td>${r.check_out}</td>
+    rs.map(r => `<tr><td>${esc(r.guest_name)}</td><td><span>${esc(r.room_number)} <small>${esc(r.room_type)}</small></span></td><td>${r.check_in}</td><td>${r.check_out}</td>
       <td class="r">${usd(r.rate)}</td><td>${badge(r.status)}</td><td>${resButtons(r)}</td></tr>`));
 }
 function resButtons(r) {
