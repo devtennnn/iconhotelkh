@@ -38,6 +38,7 @@ const I18N = {
     net_hint: 'base rate before service / commission', diff_hint: 'Difference = service / commission added on top of the net rate (MS − SS).',
     ss_banner: 'Net-rate view · read-only. Payments and changes are made in the Main System.',
     ss_ms_month: 'MS room revenue (this month)', ss_net_month: 'Net room revenue (this month)', ss_diff_month: 'Difference (service / commission)',
+    net_setup_hint: 'Set the Net price (SS) for each room type. If it is empty, SS shows the same price as MS.', net_missing: 'Net price not set (SS shows the MS price)', net_missing_fix: 'Set it in the Main System: Rooms → Room types.',
     in: 'In', out: 'Out', active_yes: 'Active', active_no: 'Disabled', pass_changed: 'Password changed', today: 'Today',
   },
   km: {
@@ -79,6 +80,7 @@ const I18N = {
     net_hint: 'តម្លៃគោលមុនបូកសេវា / កម្រៃជើងសារ', diff_hint: 'ភាពខុសគ្នា = សេវា / កម្រៃជើងសារបូកលើតម្លៃគោល (MS − SS)។',
     ss_banner: 'ទិដ្ឋភាពតម្លៃគោល · អានតែប៉ុណ្ណោះ។ ការទូទាត់ និងការកែប្រែធ្វើក្នុងប្រព័ន្ធដើម។',
     ss_ms_month: 'ចំណូលបន្ទប់ MS (ខែនេះ)', ss_net_month: 'ចំណូលបន្ទប់ Net (ខែនេះ)', ss_diff_month: 'ភាពខុសគ្នា (សេវា / កម្រៃជើងសារ)',
+    net_setup_hint: 'កំណត់តម្លៃគោល (SS) សម្រាប់ប្រភេទបន្ទប់នីមួយៗ។ បើទុកទទេ SS នឹងបង្ហាញតម្លៃដូច MS។', net_missing: 'មិនទាន់កំណត់តម្លៃគោល (SS បង្ហាញតម្លៃ MS)', net_missing_fix: 'កំណត់ក្នុងប្រព័ន្ធដើម៖ Rooms → Room types។',
     in: 'ចូល', out: 'ចេញ', active_yes: 'សកម្ម', active_no: 'បិទ', pass_changed: 'បានប្តូរពាក្យសម្ងាត់', today: 'ថ្ងៃនេះ',
   },
 };

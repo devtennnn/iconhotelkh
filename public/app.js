@@ -127,6 +127,10 @@ async function render() {
   $('#pw').onclick = changePassword;
   bindLang();
   S.settings = await api('/settings').catch(() => ({}));
+  if (isSS()) api('/room-types').then(ts => {
+    const miss = ts.filter(x => x.net_price == null);
+    if (miss.length && $('.ss-banner')) $('.ss-banner').insertAdjacentHTML('afterend', `<div class="ss-warn" role="alert">⚠ ${t('net_missing')}: <b>${miss.map(x => esc(x.name)).join(', ')}</b>. ${t('net_missing_fix')}</div>`);
+  }).catch(() => {});
   await guard(VIEWS[S.view])($('#content'));
 }
 const langBtns = () => `<span class="seg"><button data-l="en" class="${LANG === 'en' ? 'on' : ''}">EN</button><button data-l="km" class="${LANG === 'km' ? 'on' : ''}">ខ្មែរ</button></span>`;
@@ -213,9 +217,10 @@ VIEWS.rooms = async el => {
 };
 function roomTypes(types) {
   const row = x => `<form class="row" data-id="${x.id || ''}" style="margin-bottom:8px"><input name="name" value="${esc(x.name)}" placeholder="${t('name')}" required style="flex:2">
-    <input name="price" type="number" step="0.01" value="${x.price}" placeholder="${t('price')}" title="${t('price')} (MS)" required style="flex:1"><input name="net_price" type="number" step="0.01" value="${x.net_price ?? ''}" placeholder="${t('net_price')}" title="${t('net_price')} (SS)" style="flex:1"><input name="capacity" type="number" value="${x.capacity}" style="flex:1" title="${t('capacity')}">
+    <input name="price" type="number" step="0.01" value="${x.price}" placeholder="${t('price')}" title="${t('price')} (MS)" required style="flex:1"><input name="net_price" type="number" step="0.01" value="${x.net_price ?? ''}" placeholder="Net" title="${t('net_price')} (SS)" style="flex:1"><input name="capacity" type="number" value="${x.capacity}" style="flex:1" title="${t('capacity')}">
     <button class="btn sm">${t('save')}</button></form>`;
-  const m = modal(t('room_types'), `<p style="margin:0 0 12px;color:var(--mute);font-size:12.5px">${t('price')} = MS · ${t('net_price')} = SS (${t('net_hint')})</p>` + types.map(row).join('') + `<hr>${row({ name: '', price: '', net_price: '', capacity: 2 })}`);
+  const m = modal(t('room_types'), `<p style="margin:0 0 10px;color:var(--mute);font-size:12.5px">${t('net_setup_hint')}</p>
+    <div class="row rt-head"><span style="flex:2">${t('name')}</span><span style="flex:1">${t('price')} (MS)</span><span style="flex:1">${t('net_price')} (SS)</span><span style="flex:1">${t('capacity')}</span><span class="rt-save"></span></div>` + types.map(row).join('') + `<hr>${row({ name: '', price: '', net_price: '', capacity: 2 })}`);
   m.querySelectorAll('form').forEach(f => f.onsubmit = guard(async e => {
     e.preventDefault(); const id = f.dataset.id;
     await api('/room-types' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', formData(f)); toast(t('saved')); m.close(); render();
