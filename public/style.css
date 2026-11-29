@@ -23,6 +23,7 @@ small{color:var(--mute)}
 /* ---------- layout ---------- */
 .layout{display:flex;min-height:100vh}
 .side{width:244px;background:var(--chrome);color:var(--chrome-ink);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;flex-shrink:0;z-index:40}
+.side{height:100dvh}
 .brand{padding:22px 18px 18px;text-align:center;border-bottom:1px solid #ffffff14}
 .brand img{width:120px;max-width:100%;display:block;margin:0 auto}
 .nav{flex:1;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:2px}
@@ -30,7 +31,14 @@ small{color:var(--mute)}
 .nav a svg{width:19px;height:19px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .nav a:hover{background:#ffffff0f;color:#fff}
 .nav a.on{background:linear-gradient(90deg,color-mix(in srgb,var(--gold2) 19%,transparent),color-mix(in srgb,var(--gold2) 7%,transparent));color:var(--gold2)}
-.side .me{padding:14px;border-top:1px solid #ffffff14;display:flex;gap:10px;align-items:center}
+.side .me{padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #ffffff14;display:flex;flex-direction:column;gap:10px}
+.meinfo{display:flex;gap:10px;align-items:center}
+.meact{display:flex;gap:8px}
+.sbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#ffffff10;border:0;color:#d9d3c3;border-radius:8px;padding:9px 6px;cursor:pointer;font-weight:600;font-size:12.5px;min-height:40px}
+.sbtn:hover{background:#ffffff22}
+.sbtn.out{background:#c43d3d33;color:#ffb4ae}.sbtn.out:hover{background:#c43d3d55}
+.sbtn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.sbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .avatar{width:36px;height:36px;border-radius:50%;background:var(--gold);color:#1b1a17;display:grid;place-items:center;font-weight:700;flex-shrink:0}
 .side .me .who{min-width:0;flex:1;line-height:1.25}
 .side .me b{display:block;color:#fff;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

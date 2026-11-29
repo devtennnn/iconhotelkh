@@ -103,10 +103,10 @@ async function render() {
         <button data-m="MS" class="${!isSS() ? 'on' : ''}" title="${t('sys_ms')}">MS</button><button data-m="SS" class="${isSS() ? 'on' : ''}" title="${t('sys_ss')}">SS</button></div>
         <div class="sysn">${t(isSS() ? 'sys_ss' : 'sys_ms')}</div></div>` : ''}
       <nav class="nav">${items.map(n => `<a data-v="${n[0]}" role="button" tabindex="0" class="${n[0] === S.view ? 'on' : ''}">${ico(n[0])}<span>${t(isSS() && n[0] === 'reports' ? 'net_report' : n[0])}</span></a>`).join('')}</nav>
-      <div class="me"><div class="avatar">${esc(S.user.full_name.trim().charAt(0).toUpperCase())}</div>
-        <div class="who"><b>${esc(S.user.full_name)}</b><small>${t(S.user.role)}</small></div>
-        <button class="icon-btn" id="pw" title="${t('change_password')}" aria-label="${t('change_password')}">${ico('lock')}</button>
-        <button class="icon-btn" id="logout" title="${t('logout')}" aria-label="${t('logout')}">${ico('out')}</button></div>
+      <div class="me"><div class="meinfo"><div class="avatar">${esc(S.user.full_name.trim().charAt(0).toUpperCase())}</div>
+        <div class="who"><b>${esc(S.user.full_name)}</b><small>${t(S.user.role)}</small></div></div>
+        <div class="meact"><button class="sbtn" id="pw">${ico('lock')}<span>${t('change_password')}</span></button>
+        <button class="sbtn out" id="logout">${ico('out')}<span>${t('logout')}</span></button></div></div>
     </aside><div class="scrim" id="scrim"></div>
     <div class="main"><div class="top"><div class="row"><button class="icon-btn menu-btn" id="menu" aria-label="Menu" style="background:var(--surface2);color:var(--ink)">${ico('menu')}</button>
       <div><h1>${t(isSS() && S.view === 'reports' ? 'net_report' : S.view)}</h1><div class="date">${esc(dateStr)}</div></div></div>
