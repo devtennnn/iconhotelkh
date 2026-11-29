@@ -8,7 +8,7 @@ const badge = s => `<span class="badge b-${esc(s)}">${esc(t(s))}</span>`;
 
 const S = { user: null, view: 'dashboard', settings: {}, mode: (() => { try { return localStorage.getItem('sys') === 'SS' ? 'SS' : 'MS'; } catch { return 'MS'; } })() };
 /* Main System (MS) = the live system. Second System (SS) = read-only net-rate view for Manager/Admin (enforced server-side too). */
-const isSS = () => S.mode === 'SS' && !!S.user && ['admin', 'manager'].includes(S.user.role);
+const isSS = () => !!S.user && (S.user.role === 'ss_viewer' || (S.mode === 'SS' && ['admin', 'manager'].includes(S.user.role))); // ss_viewer: SS only, always
 const setMode = m => { S.mode = m; try { localStorage.setItem('sys', m); } catch {} };
 const IC = {
   dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
@@ -27,13 +27,13 @@ const IC = {
 };
 const ico = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 const NAV = [
-  ['dashboard', ['admin', 'manager', 'receptionist', 'accountant']],
+  ['dashboard', ['admin', 'manager', 'receptionist', 'accountant', 'ss_viewer']],
   ['frontdesk', ['admin', 'manager', 'receptionist']],
-  ['reservations', ['admin', 'manager', 'receptionist']],
-  ['rooms', ['admin', 'manager', 'receptionist', 'accountant']],
+  ['reservations', ['admin', 'manager', 'receptionist', 'ss_viewer']],
+  ['rooms', ['admin', 'manager', 'receptionist', 'accountant', 'ss_viewer']],
   ['guests', ['admin', 'manager', 'receptionist']],
-  ['invoices', ['admin', 'manager', 'receptionist', 'accountant']],
-  ['reports', ['admin', 'manager', 'accountant']],
+  ['invoices', ['admin', 'manager', 'receptionist', 'accountant', 'ss_viewer']],
+  ['reports', ['admin', 'manager', 'accountant', 'ss_viewer']],
   ['users', ['admin']],
   ['settings', ['admin']],
 ];
@@ -523,7 +523,7 @@ VIEWS.reports = async el => {
 
 /* Users */
 VIEWS.users = async el => {
-  const roles = ['admin', 'manager', 'receptionist', 'accountant'];
+  const roles = ['admin', 'manager', 'receptionist', 'accountant', 'ss_viewer'];
   const us = await api('/users');
   el.innerHTML = `<div class="toolbar"><button class="btn" id="add">${ico('plus')} ${t('new_user')}</button></div>` +
     table([[t('username')], [t('full_name')], [t('role')], [t('status')], ['']], us.map(u => `<tr><td>${esc(u.username)}</td><td>${esc(u.full_name)}</td><td>${t(u.role)}</td>

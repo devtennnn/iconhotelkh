@@ -34,7 +34,7 @@ small{color:var(--mute)}
 .side .me{padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #ffffff14;display:flex;flex-direction:column;gap:10px}
 .meinfo{display:flex;gap:10px;align-items:center}
 .meact{display:flex;gap:8px}
-.sbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#ffffff10;border:0;color:#d9d3c3;border-radius:8px;padding:9px 6px;cursor:pointer;font-weight:600;font-size:12.5px;min-height:40px}
+.sbtn{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;background:#ffffff10;border:0;color:#d9d3c3;border-radius:8px;padding:9px 6px;cursor:pointer;font-weight:600;font-size:12.5px;min-height:40px}
 .sbtn:hover{background:#ffffff22}
 .sbtn.out{background:#c43d3d33;color:#ffb4ae}.sbtn.out:hover{background:#c43d3d55}
 .sbtn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}

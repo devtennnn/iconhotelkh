@@ -6,7 +6,8 @@ const { db, tx, isUnique, ready, hashPassword, checkPassword, settings } = requi
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
-const ROLES = ['admin', 'manager', 'receptionist', 'accountant'];
+const ROLES = ['admin', 'manager', 'receptionist', 'accountant', 'ss_viewer'];
+const SSV = ['ss_viewer']; // Second-System-only user: always served the read-only SS view, never MS
 const FRONT = ['admin', 'manager', 'receptionist'];
 const FIN = ['admin', 'manager', 'accountant'];
 const MGMT = ['admin', 'manager'];
@@ -127,7 +128,11 @@ R('POST', '/api/me/password', ANY, async ({ body, user }) => {
 });
 
 // settings
-R('GET', '/api/settings', ANY, async () => settings());
+R('GET', '/api/settings', ANY, async ({ user }) => {
+  const st = await settings();
+  if (!SSV.includes(user.role)) return st;
+  return Object.fromEntries(['hotel_name', 'hotel_address', 'hotel_phone', 'khr_rate'].map(k => [k, st[k]])); // no payment/merchant config
+});
 R('PUT', '/api/settings', ADMIN, async ({ body }) => {
   const up = await db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
   const known = await settings();
@@ -228,12 +233,12 @@ R('PUT', '/api/guests/:id', FRONT, async ({ params, body }) => {
 const RES_SQL = `SELECT r.*, g.name guest_name, g.phone guest_phone, rm.number room_number, rt.name room_type, rt.net_price type_net_price,
   (SELECT id FROM invoices WHERE reservation_id=r.id) invoice_id
   FROM reservations r JOIN guests g ON g.id=r.guest_id JOIN rooms rm ON rm.id=r.room_id JOIN room_types rt ON rt.id=rm.type_id`;
-R('GET', '/api/reservations', FRONT.concat('accountant'), async ({ query, ss }) => {
+R('GET', '/api/reservations', FRONT.concat('accountant', SSV), async ({ query, ss }) => {
   const w = [], a = [];
   if (query.status) { w.push('r.status=?'); a.push(query.status); }
   if (query.q) { w.push('(g.name ILIKE ? OR rm.number ILIKE ? OR g.phone ILIKE ?)'); a.push(...Array(3).fill('%' + query.q + '%')); }
-  return await db.prepare(RES_SQL + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ' ORDER BY r.check_in DESC, r.id DESC LIMIT 500').all(...a)
-    .map(r => scrub(ss ? { ...r, ms_rate: r.rate, rate: netRate(r) } : r));
+  const rows = await db.prepare(RES_SQL + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ' ORDER BY r.check_in DESC, r.id DESC LIMIT 500').all(...a);
+  return rows.map(r => scrub(ss ? { ...r, ms_rate: r.rate, rate: netRate(r) } : r));
 });
 async function assertRoomFree(roomId, ci, co, exclude) {
   const room = await db.prepare('SELECT * FROM rooms WHERE id=?').get(roomId);
@@ -308,7 +313,7 @@ R('POST', '/api/reservations/:id/checkout', FRONT, async ({ params, body, user }
   await db.prepare("UPDATE rooms SET status='cleaning' WHERE id=?").run(r.room_id);
   return { ok: true };
 }));
-R('GET', '/api/reservations/:id/folio', FRONT.concat('accountant'), async ({ params, ss }) => await folio(params.id, ss));
+R('GET', '/api/reservations/:id/folio', FRONT.concat('accountant', SSV), async ({ params, ss }) => await folio(params.id, ss));
 R('POST', '/api/reservations/:id/invoice', FRONT.concat('accountant'), async ({ params }) => { await folio(params.id); await ensureInvoice(params.id); return await folio(params.id); });
 R('POST', '/api/reservations/:id/charges', FRONT, async ({ params, body }) => {
   need(body, 'description', 'amount');
@@ -328,7 +333,7 @@ R('DELETE', '/api/charges/:id', MGMT.concat('receptionist'), async ({ params }) 
 });
 
 // invoices & payments
-R('GET', '/api/invoices', FRONT.concat('accountant'), async ({ query, ss }) => {
+R('GET', '/api/invoices', FRONT.concat('accountant', SSV), async ({ query, ss }) => {
   let rows = [];
   for (const i of await db.prepare('SELECT reservation_id, created FROM invoices ORDER BY id DESC LIMIT 500').all()) {
     const f = await folio(i.reservation_id, ss);
@@ -377,7 +382,7 @@ R('GET', '/api/reports/financial', FIN, async ({ query }) => {
   return { from, to, total: money(rows.reduce((s, r) => s + r.amount, 0)), byMethod, byDay, stays, outstanding: money(outstanding), payments: rows };
 });
 
-R('GET', '/api/reports/net', MGMT, async ({ query }) => {
+R('GET', '/api/reports/net', MGMT.concat(SSV), async ({ query }) => {
   const from = isDate(query.from) ? query.from : today().slice(0, 8) + '01', to = isDate(query.to) ? query.to : today();
   return await netReport(from, to);
 });
@@ -440,12 +445,17 @@ const handler = async (req, res) => {
         if (!user) throw new HttpError(401, 'Please sign in');
         if (!route.roles.includes(user.role)) throw new HttpError(403, 'You do not have permission');
       }
-      // Second System (SS): read-only, Manager/Admin only, enforced here regardless of what the client shows
+      // Second System (SS): read-only, Manager/Admin (opt-in via header) or SS-only users (always), enforced here
+      // regardless of what the client shows. SS-only users may only change their own password.
       let ss = false;
-      if (route.roles && String(req.headers['x-system'] || '').toUpperCase() === 'SS') {
-        if (!MGMT.includes(user.role)) throw new HttpError(403, 'Second System is only for Manager/Admin', 'ss_denied');
-        if (req.method !== 'GET') throw new HttpError(403, 'Second System is read-only. Switch to Main System to make changes.', 'ss_readonly');
-        ss = true;
+      if (route.roles) {
+        const forced = SSV.includes(user.role);
+        if (forced || String(req.headers['x-system'] || '').toUpperCase() === 'SS') {
+          if (!MGMT.includes(user.role) && !forced) throw new HttpError(403, 'Second System is only for Manager/Admin', 'ss_denied');
+          const ownPassword = forced && req.method === 'POST' && url.pathname === '/api/me/password';
+          if (req.method !== 'GET' && !ownPassword) throw new HttpError(403, 'Second System is read-only. Switch to Main System to make changes.', 'ss_readonly');
+          ss = !ownPassword;
+        }
       }
       // CSRF defence in depth: state-changing requests must come from the same origin
       if (req.method !== 'GET' && req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) throw new HttpError(403, 'Bad origin');
