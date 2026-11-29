@@ -3,7 +3,7 @@
 const { db, tx, get, ready, pool } = require('./db');
 const { applyLayout } = require('./roomlayout');
 (async () => {
-  await ready;
+  await ready();
   const used = Number((await get('SELECT COUNT(*)::int n FROM reservations')).n);
   if (used) { console.error(`Refusing: ${used} reservation(s) already exist. Edit rooms in the app instead.`); process.exit(1); }
   await tx(() => applyLayout(db));

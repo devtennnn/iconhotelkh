@@ -67,6 +67,9 @@ async function init() {
     });
   }
 }
-const ready = init(); // handler awaits this before serving; a failure surfaces on the first request
+// Handlers await ready() before serving. A failed init rejects only that request (clean 500, no process crash)
+// and is retried on the next request, so a briefly unreachable database recovers on its own.
+let readyP = null;
+const ready = () => (readyP ||= init().catch(e => { readyP = null; console.error('database init failed:', e.code || '', e.message); throw e; }));
 
 module.exports = { db, tx, all, get, run, insert, isUnique, ready, hashPassword, checkPassword, settings, pool };

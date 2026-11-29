@@ -429,7 +429,7 @@ const handler = async (req, res) => {
   const send = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
   try {
     if (url.pathname.startsWith('/api/')) {
-      await ready; // database connected + seeded
+      await ready(); // database connected + seeded
       const route = routes.find(r => r.method === req.method && r.re.test(url.pathname));
       if (!route) throw new HttpError(404, 'Not found');
       let user = null;
