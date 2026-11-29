@@ -298,3 +298,8 @@ body.ss .welcome .btn.gold{color:#0b2226}
 .ss-banner{background:#dcf3f5;color:#0e4a52;border-bottom:1px solid #b7e1e6;padding:8px 28px;font-size:13px}
 .neg{color:var(--bad);font-weight:700}
 @media(max-width:800px){.ss-banner{padding:8px 14px;font-size:12.5px}}
+
+.ss-warn{background:#fff1d9;color:#7a4a05;border-bottom:1px solid #f0d49a;padding:8px 28px;font-size:13px}
+.rt-head{gap:10px;margin-bottom:4px;font-size:11.5px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;flex-wrap:nowrap}
+.rt-head span{min-width:0}.rt-save{width:64px;flex:none}
+@media(max-width:800px){.ss-warn{padding:8px 14px;font-size:12.5px}.rt-head{display:none}}
