@@ -59,7 +59,10 @@ async function init() {
   if (process.env.AUTO_MIGRATE === '1') await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'schema.sql'), 'utf8'));
   if (!(await get('SELECT 1 AS x FROM users LIMIT 1'))) {
     await tx(async () => {
-      await run('INSERT INTO users(username,pass,full_name,role) VALUES(?,?,?,?)', 'admin', hashPassword(process.env.ADMIN_PASSWORD || 'admin123'), 'Administrator', 'admin');
+      // Serialise first-run seeding: several serverless instances can cold-start at once on an empty database.
+      await run('SELECT pg_advisory_xact_lock(727001)');
+      if (await get('SELECT 1 AS x FROM users LIMIT 1')) return; // another instance seeded while we waited
+      await run('INSERT INTO users(username,pass,full_name,role) VALUES(?,?,?,?) ON CONFLICT (username) DO NOTHING', 'admin', hashPassword(process.env.ADMIN_PASSWORD || 'admin123'), 'Administrator', 'admin');
       for (const [k, v] of Object.entries({ hotel_name: 'ICON Hotel', hotel_address: 'Phnom Penh, Cambodia', hotel_phone: '', khr_rate: '4100',
         bakong_account: '', merchant_name: 'ICON Hotel', merchant_city: 'Phnom Penh' }))
         await run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING', k, v);
