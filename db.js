@@ -1,47 +1,47 @@
-const { DatabaseSync } = require('node:sqlite');
+// PostgreSQL data layer (Supabase). Configure with DATABASE_URL (Supabase "Transaction pooler" connection string).
+const { Pool } = require('pg');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const path = require('node:path');
 
-const db = new DatabaseSync(process.env.DB_PATH || (process.env.VERCEL ? '/tmp/icon_hotel.db' : path.join(__dirname, 'icon_hotel.db')));
-db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;');
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL is not set. Use your Supabase connection string (Project Settings → Database → Connection pooling).');
+  process.exit(1);
+}
+const local = /@(localhost|127\.0\.0\.1)(:|\/)/.test(process.env.DATABASE_URL);
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: local ? false : { rejectUnauthorized: false },
+  max: Number(process.env.PG_POOL_MAX) || 3, // serverless: keep per-instance connections small
+  idleTimeoutMillis: 10000,
+});
+pool.on('error', e => console.error('pg pool error', e.message));
 
-db.exec(`
-CREATE TABLE IF NOT EXISTS users(
-  id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, pass TEXT NOT NULL,
-  full_name TEXT NOT NULL, role TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
-CREATE TABLE IF NOT EXISTS sessions(
-  token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created TEXT DEFAULT (datetime('now','localtime')));
-CREATE TABLE IF NOT EXISTS room_types(
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL, price REAL NOT NULL, capacity INTEGER NOT NULL DEFAULT 2);
-CREATE TABLE IF NOT EXISTS rooms(
-  id INTEGER PRIMARY KEY, number TEXT UNIQUE NOT NULL, floor INTEGER DEFAULT 1,
-  type_id INTEGER NOT NULL REFERENCES room_types(id), status TEXT NOT NULL DEFAULT 'available');
-CREATE TABLE IF NOT EXISTS guests(
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT, email TEXT, id_number TEXT,
-  nationality TEXT, address TEXT, created TEXT DEFAULT (datetime('now','localtime')));
-CREATE TABLE IF NOT EXISTS reservations(
-  id INTEGER PRIMARY KEY, guest_id INTEGER NOT NULL REFERENCES guests(id),
-  room_id INTEGER NOT NULL REFERENCES rooms(id), check_in TEXT NOT NULL, check_out TEXT NOT NULL,
-  adults INTEGER DEFAULT 1, rate REAL NOT NULL, status TEXT NOT NULL DEFAULT 'confirmed', notes TEXT,
-  created TEXT DEFAULT (datetime('now','localtime')));
-CREATE TABLE IF NOT EXISTS charges(
-  id INTEGER PRIMARY KEY, reservation_id INTEGER NOT NULL REFERENCES reservations(id),
-  description TEXT NOT NULL, qty REAL NOT NULL DEFAULT 1, amount REAL NOT NULL,
-  created TEXT DEFAULT (datetime('now','localtime')));
-CREATE TABLE IF NOT EXISTS invoices(
-  id INTEGER PRIMARY KEY, reservation_id INTEGER UNIQUE NOT NULL REFERENCES reservations(id),
-  discount REAL NOT NULL DEFAULT 0, created TEXT DEFAULT (datetime('now','localtime')));
-CREATE TABLE IF NOT EXISTS payments(
-  id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL REFERENCES invoices(id),
-  method TEXT NOT NULL, amount REAL NOT NULL, reference TEXT, user_id INTEGER,
-  created TEXT DEFAULT (datetime('now','localtime')));
-CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
-`);
+// Queries written with ? placeholders are converted to $1..$n.
+const conv = sql => { let i = 0; return sql.replace(/\?/g, () => '$' + (++i)); };
+const als = new AsyncLocalStorage(); // inside tx(), every query automatically uses the transaction's connection
+const exec = (sql, params = []) => (als.getStore() || pool).query(conv(sql), params);
 
-// migrations (additive): Second System (SS) net rates
-const colsOf = t => db.prepare(`PRAGMA table_info(${t})`).all().map(c => c.name);
-if (!colsOf('room_types').includes('net_price')) db.exec('ALTER TABLE room_types ADD COLUMN net_price REAL');
-if (!colsOf('reservations').includes('net_rate')) db.exec('ALTER TABLE reservations ADD COLUMN net_rate REAL');
+const all = async (sql, ...p) => (await exec(sql, p)).rows;
+const get = async (sql, ...p) => (await exec(sql, p)).rows[0];
+const run = async (sql, ...p) => { const r = await exec(sql, p); return { changes: r.rowCount, rows: r.rows }; };
+const insert = async (sql, ...p) => (await exec(/returning\s/i.test(sql) ? sql : sql + ' RETURNING id', p)).rows[0].id;
+// db.prepare(sql).get/all/run(...): keeps call sites compact
+const db = { prepare: sql => ({ get: (...p) => get(sql, ...p), all: (...p) => all(sql, ...p), run: (...p) => run(sql, ...p) }), insert, exec: (sql) => exec(sql) };
+
+async function tx(fn) {
+  if (als.getStore()) return fn(); // already inside a transaction
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const r = await als.run(c, fn);
+    await c.query('COMMIT');
+    return r;
+  } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; }
+  finally { c.release(); }
+}
+const isUnique = e => e && e.code === '23505';
 
 function hashPassword(pw) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -52,21 +52,27 @@ function checkPassword(pw, stored) {
   const h = crypto.scryptSync(pw, salt, 64);
   return crypto.timingSafeEqual(h, Buffer.from(hash, 'hex'));
 }
+const settings = async () => Object.fromEntries((await all('SELECT key,value FROM settings')).map(r => [r.key, r.value]));
 
-// ---- seed ----
-if (!db.prepare('SELECT 1 FROM users').get()) {
-  db.prepare('INSERT INTO users(username,pass,full_name,role) VALUES(?,?,?,?)')
-    .run('admin', hashPassword(process.env.ADMIN_PASSWORD || 'admin123'), 'Administrator', 'admin');
-  const ins = db.prepare('INSERT INTO settings(key,value) VALUES(?,?)');
-  Object.entries({
-    hotel_name: 'ICON Hotel', hotel_address: 'Phnom Penh, Cambodia', hotel_phone: '',
-    khr_rate: '4100',
-    bakong_account: '', merchant_name: 'ICON Hotel', merchant_city: 'Phnom Penh',
-  }).forEach(([k, v]) => ins.run(k, v));
-  require('./roomlayout').applyLayout(db);
+// ---- startup: optional schema apply (local/dev), then first-run seed ----
+async function init() {
+  if (process.env.AUTO_MIGRATE === '1') await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'schema.sql'), 'utf8'));
+  if (!(await get('SELECT 1 AS x FROM users LIMIT 1'))) {
+    await tx(async () => {
+      // Serialise first-run seeding: several serverless instances can cold-start at once on an empty database.
+      await run('SELECT pg_advisory_xact_lock(727001)');
+      if (await get('SELECT 1 AS x FROM users LIMIT 1')) return; // another instance seeded while we waited
+      await run('INSERT INTO users(username,pass,full_name,role) VALUES(?,?,?,?) ON CONFLICT (username) DO NOTHING', 'admin', hashPassword(process.env.ADMIN_PASSWORD || 'admin123'), 'Administrator', 'admin');
+      for (const [k, v] of Object.entries({ hotel_name: 'ICON Hotel', hotel_address: 'Phnom Penh, Cambodia', hotel_phone: '', khr_rate: '4100',
+        bakong_account: '', merchant_name: 'ICON Hotel', merchant_city: 'Phnom Penh' }))
+        await run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING', k, v);
+      await require('./roomlayout').applyLayout(db);
+    });
+  }
 }
+// Handlers await ready() before serving. A failed init rejects only that request (clean 500, no process crash)
+// and is retried on the next request, so a briefly unreachable database recovers on its own.
+let readyP = null;
+const ready = () => (readyP ||= init().catch(e => { readyP = null; console.error('database init failed:', e.code || '', e.message); throw e; }));
 
-const tx = fn => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
-const settings = () => Object.fromEntries(db.prepare('SELECT key,value FROM settings').all().map(r => [r.key, r.value]));
-
-module.exports = { db, tx, hashPassword, checkPassword, settings };
+module.exports = { db, tx, all, get, run, insert, isUnique, ready, hashPassword, checkPassword, settings, pool };

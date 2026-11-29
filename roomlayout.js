@@ -10,14 +10,13 @@ const LAYOUT = [
     rooms: '109 209 309 509 609 709 809' },
 ];
 
-// Replaces ALL room types and rooms. Caller must make sure no reservations exist.
-function applyLayout(db) {
-  db.exec('DELETE FROM rooms; DELETE FROM room_types;');
-  const t = db.prepare('INSERT INTO room_types(name,price,capacity) VALUES(?,?,?)');
-  const r = db.prepare('INSERT INTO rooms(number,floor,type_id) VALUES(?,?,?)');
+// Replaces ALL room types and rooms. Caller must make sure no reservations exist, and run this inside tx().
+async function applyLayout(db) {
+  await db.exec('DELETE FROM rooms');
+  await db.exec('DELETE FROM room_types');
   for (const ty of LAYOUT) {
-    const id = t.run(ty.name, ty.price, ty.capacity).lastInsertRowid;
-    for (const n of ty.rooms.split(' ')) r.run(n, Math.floor(Number(n) / 100), id);
+    const id = await db.insert('INSERT INTO room_types(name,price,capacity) VALUES(?,?,?)', ty.name, ty.price, ty.capacity);
+    for (const n of ty.rooms.split(' ')) await db.insert('INSERT INTO rooms(number,floor,type_id) VALUES(?,?,?)', n, Math.floor(Number(n) / 100), id);
   }
 }
 module.exports = { applyLayout, LAYOUT };

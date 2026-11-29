@@ -1,8 +1,9 @@
 {
   "name": "icon-hotel-system",
-  "version": "1.0.0",
-  "description": "ICON Hotel management system (zero dependencies, Node 22+)",
+  "version": "2.0.0",
+  "description": "ICON Hotel management system (Node 22+, PostgreSQL / Supabase)",
   "main": "server.js",
   "engines": { "node": ">=22.13" },
-  "scripts": { "start": "node server.js" }
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "pg": "^8.13.0" }
 }
