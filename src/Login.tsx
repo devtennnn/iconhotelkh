@@ -73,18 +73,7 @@ export function Login({
       </button>
       <form className="loginCard" onSubmit={submit}>
         <div className="brand flex">
-          <svg
-            viewBox="0 0 44 48"
-            fill="none"
-            stroke="#ac853e"
-            strokeWidth="2.8"
-            aria-hidden="true"
-          >
-            <path d="M3 42V14L22 3l19 11v28M10 42V18l12-7 12 7v24M17 42V22l5-3 5 3v20M0 43h44" />
-          </svg>
-          <div>
-            ICON<small>HOTEL</small>
-          </div>
+          <img src="images/logo.png" alt="ICON Hotel" />
         </div>
         <div className="loginTitle">
           <i>{setup ? <ShieldCheck /> : <LockKeyhole />}</i>

@@ -80,10 +80,10 @@ header section {
   letter-spacing: 6px;
   text-align: center;
 }
-.brand svg {
-  width: 36px;
-  height: 40px;
-  stroke: var(--gold);
+.brand img {
+  display: block;
+  width: auto;
+  height: 60px;
 }
 .rail {
   top: 0;
@@ -889,10 +889,8 @@ form > .primary {
     letter-spacing: 4.5px;
     margin-top: 3px;
   }
-  .brand svg {
-    width: 28px;
-    height: 32px;
-    stroke: #ac853e;
+  .brand img {
+    height: 40px;
   }
   .rail {
     top: auto;
@@ -1006,9 +1004,8 @@ form > .primary {
   .brand small {
     letter-spacing: 3px;
   }
-  .brand svg {
-    width: 24px;
-    height: 28px;
+  .brand img {
+    height: 34px;
   }
   .controls {
     gap: 4px;
@@ -1113,7 +1110,6 @@ form > .primary {
   }
 }
 @media (max-width: 380px) {
-  .brand svg,
   .lang svg {
     display: none;
   }
@@ -1182,10 +1178,9 @@ body:has(.login) {
 .loginCard .brand > * {
   flex: none;
 }
-.loginCard .brand svg {
-  width: 32px;
-  height: 36px;
-  stroke: #ac853e;
+.loginCard .brand img {
+  width: min(200px, 60%);
+  height: auto;
 }
 .loginTitle {
   display: grid;
@@ -1899,9 +1894,10 @@ button:disabled {
   letter-spacing: 6px;
   text-align: center;
 }
-.invBrand svg {
-  width: 36px;
-  height: 40px;
+.invBrand img {
+  display: block;
+  width: 170px;
+  height: auto;
 }
 .invContact {
   display: grid;
