@@ -2395,9 +2395,6 @@ button:disabled {
 .dash > .nightly {
   grid-column: span 8;
 }
-.dash > .card.half {
-  grid-column: span 6;
-}
 .kpi {
   display: grid;
   align-content: start;
@@ -2720,17 +2717,13 @@ button.link svg {
   .dash > .card:last-child {
     grid-column: 1 / -1;
   }
-  .dash > .card.half {
-    grid-column: span 6;
-  }
 }
 @media (max-width: 650px) {
   .dash,
   .kpis {
     gap: 10px;
   }
-  .dash > .card,
-  .dash > .card.half {
+  .dash > .card {
     grid-column: 1 / -1;
   }
   .dash .card {

@@ -96,12 +96,13 @@ const assert = require("node:assert/strict");
     await login("sophea", "front-pass-1");
     await p.locator("main").waitFor();
     assert.deepEqual(await nav(), ["Dashboard", "Rooms", "Bookings", "Guests", "Shifts"]);
-    // Reception starts on Rooms and sees the dashboard without revenue.
+    // Reception starts on Rooms and can open the dashboard, revenue
+    // included, at the Main rate only (no Main/Second label).
     await p.getByText("New booking").first().waitFor();
     await click("Dashboard");
     await p.getByText("Occupancy today").waitFor();
-    assert.equal(await p.getByText("Room revenue this month").count(), 0);
-    assert.equal(await p.getByText("Revenue by room type").count(), 0);
+    await p.getByText("Room revenue this month", { exact: true }).waitFor();
+    await p.getByText("Revenue by room type").waitFor();
     await click("Rooms");
     // Reception never sees the Second rates or the switch.
     assert.equal(await p.locator(".pricing").count(), 0);

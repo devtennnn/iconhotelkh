@@ -24,7 +24,7 @@ Each account also has **Prices shown**: Main only, Second only, or Main and Seco
 
 ## Dashboard
 
-Admin and Accountant accounts open on the **Dashboard**. Reception starts on Rooms and can also open the Dashboard, without the revenue figures (like the Reports page, which Reception cannot open). The Dashboard shows:
+Admin and Accountant accounts open on the **Dashboard**. Reception starts on Rooms and can also open the Dashboard. The Dashboard shows:
 - **Today:** occupancy and arrivals.
 - **This month so far:** room nights and room revenue, each compared with the same days of last month.
 - **Rooms taken each night:** a chart for the whole month. Nights still to come count current guests and reservations.
