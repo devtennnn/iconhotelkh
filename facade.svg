@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 260" fill="none" stroke="#dfbf87" stroke-width=".9">
+<defs>
+<pattern id="windows" width="18" height="30" patternUnits="userSpaceOnUse"><path d="M4 26V8Q9 0 14 8V26ZM9 5V26M4 12H14"/></pattern>
+<g id="wing"><path d="M0 247V120H89V247M0 115H84L72 101H5L0 106M0 110H79M0 211H85M0 215H85M0 219H85"/><path fill="url(#windows)" d="M0 120H72V210H0Z"/><path d="M0 224H72V247H0M18 224V247M36 224V247M54 224V247M76 120V247M80 120V247"/></g>
+</defs>
+<circle cx="120" cy="122" r="98" stroke-dasharray="2 4"/>
+<use href="#wing"/><use href="#wing" transform="translate(240 0) scale(-1 1)"/>
+<path d="M85 247V81L120 52L155 81V247M89 247V84L120 59L151 84V247M94 210V88L120 67L146 88V210M120 52V9L139 16L120 22M96 247V215H144V247M100 247V219H140V247M110 247V219M130 247V219M0 247H240M0 251H240M0 256H240M89 180H151M89 210H151"/>
+<path fill="url(#windows)" d="M95 90H145V180H95Z"/>
+<text x="121" y="200" text-anchor="middle" font-family="Georgia" font-size="12" letter-spacing="2" stroke="none" fill="#dfbf87">ICON</text>
+</svg>

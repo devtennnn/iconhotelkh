@@ -1,0 +1,11 @@
+# Upload only the static site. Source, tests, screenshots and
+# node_modules stay on this computer.
+/*
+!vercel.json
+!index.html
+!base.css
+!hotel.css
+!hotel.bundle.js
+!facade.svg
+!*.woff2
+!*-LICENSE

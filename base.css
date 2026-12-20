@@ -1,0 +1,239 @@
+/* ICON Hotel — foundations: fonts, tokens, reset and shared controls */
+@font-face {
+  font-family: K;
+  src: url(kantumruy-pro-khmer-wght-normal.woff2);
+  font-weight: 100 900;
+  unicode-range: U+1780-17FF, U+19E0-19FF;
+}
+@font-face {
+  font-family: K;
+  src: url(kantumruy-pro-latin-wght-normal.woff2);
+  font-weight: 100 900;
+}
+
+:root {
+  --page: #f4f6f9;
+  --surface: #fff;
+  --subtle: #f8f9fb;
+  --ink: #13233a;
+  --ink-2: #44546a;
+  --ink-3: #758296;
+  --line: #e3e7ed;
+  --line-2: #eef1f4;
+  --main: #1b3a5f;
+  --main-hover: #244b78;
+  --gold: #d9b67a;
+  --danger: #b42318;
+  --ring: 0 0 0 3px #1b3a5f26;
+  --radius: 12px;
+  --shadow-sm: 0 1px 2px #101e360a;
+  --shadow: 0 10px 28px #101e3614;
+  --rail: 236px;
+  --pad: clamp(20px, 2.6vw, 44px);
+}
+
+/* Status palette: 0 available · 1 occupied · 2 reserved · 3 cleaning
+   4 maintenance · 5 checked out · 6 cancelled */
+.s0 { --c: #0f7a55; --bg: #e3f5ec; }
+.s1 { --c: #2563c4; --bg: #e7effd; }
+.s2 { --c: #7c4dbd; --bg: #f1ebfc; }
+.s3 { --c: #b5600f; --bg: #fdf0df; }
+.s4 { --c: #b23a48; --bg: #fdebee; }
+.s5 { --c: #55667c; --bg: #eef1f5; }
+.s6 { --c: #a63d3d; --bg: #fcefef; }
+
+* {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 15px/1.6 K, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+h1 {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.3px;
+}
+:lang(km) h1 {
+  letter-spacing: 0;
+}
+h2 {
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+small,
+.muted {
+  color: var(--ink-3);
+  font-size: 14px;
+}
+svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+svg.lucide {
+  stroke-width: 1.8;
+}
+.flex {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Controls */
+button,
+input,
+select {
+  font: inherit;
+  font-size: 14.5px;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 14px;
+  min-width: 0;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s,
+    color 0.15s,
+    transform 0.15s;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 550;
+  cursor: pointer;
+  min-height: 40px;
+}
+button:hover {
+  background: var(--subtle);
+  border-color: #cdd4de;
+}
+button:active {
+  transform: translateY(1px);
+}
+button:focus-visible,
+input:focus,
+select:focus {
+  outline: none;
+  border-color: var(--main);
+  box-shadow: var(--ring);
+}
+input::placeholder {
+  color: #9aa5b4;
+}
+select {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 34px;
+  background: var(--surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23758296' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E")
+    no-repeat right 12px center;
+}
+.primary {
+  background: var(--main);
+  border-color: var(--main);
+  color: white;
+  box-shadow: 0 1px 2px #13233a26;
+}
+.primary:hover {
+  background: var(--main-hover);
+  border-color: var(--main-hover);
+}
+.danger {
+  color: var(--danger);
+  border-color: #f1d2cf;
+}
+.danger:hover {
+  background: #fef3f2;
+  border-color: #e9b7b2;
+}
+.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-2);
+}
+.ghost:hover {
+  background: #eef1f5;
+  border-color: transparent;
+}
+
+/* Segmented control */
+.views {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: #e9edf2;
+  border-radius: 10px;
+}
+.views button {
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  padding: 5px 12px;
+  border-radius: 7px;
+  font-size: 14px;
+}
+.views button:hover {
+  color: var(--ink);
+  background: #ffffff80;
+}
+.views .active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #13233a1f;
+}
+.views .active:hover {
+  background: var(--surface);
+}
+
+/* Status badge */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--c);
+  background: var(--bg);
+  border-radius: 99px;
+  padding: 2px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+.badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

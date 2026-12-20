@@ -1,0 +1,24 @@
+{
+  "dependencies": {
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
+  },
+  "name": "icon-hotel",
+  "version": "1.0.0",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && esbuild src/main.tsx --bundle --minify --target=es2022 --format=iife --outfile=hotel.bundle.js",
+    "test": "node test.cjs && node compatibility.cjs && node auth.cjs",
+    "dev": "esbuild src/main.tsx --bundle --sourcemap --format=iife --outfile=hotel.bundle.js --watch"
+  },
+  "private": true
+}
