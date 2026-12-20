@@ -964,6 +964,22 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
     return json({ events: rows.results.map(eventOf(me.prices)) });
   }
 
+  /* Money taken on invoices, per Cambodia day and method, for the
+     dashboard. Payments are real money, so every role sees them. */
+  if (route("GET", "/api/payments")) {
+    const from = url.searchParams.get("from");
+    const to = url.searchParams.get("to");
+    if (!isDay(from) || !isDay(to) || from > to) fail(400, "invalid");
+    const rows = await env.DB.prepare(
+      `SELECT date(at, '+7 hours') AS day, method, SUM(amount) AS cents
+       FROM payments WHERE date(at, '+7 hours') BETWEEN ? AND ?
+       GROUP BY day, method ORDER BY day, method`,
+    )
+      .bind(from, to)
+      .all<{ day: string; method: string; cents: number }>();
+    return json({ totals: rows.results });
+  }
+
   let m = path.match(/^\/api\/invoices\/(\d+)$/);
   if (m) {
     const id = Number(m[1]);

@@ -159,12 +159,29 @@ const plus = (n) =>
   assert.equal(r.status, 200);
   assert.equal(r.data.payments.length, 1);
   assert.equal(r.data.payments[0].by, "Vanna Books");
+  // The dashboard's payment totals: per Cambodia day and method, for every
+  // signed-in role, and only for the dates asked.
+  r = await books("POST", `/api/invoices/${id}/payments`, { amount: 2500, method: "cash" });
+  assert.equal(r.status, 200);
+  for (const c of [main, books, admin]) {
+    r = await c("GET", `/api/payments?from=${plus(-3)}&to=${today}`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(
+      r.data.totals.map((t) => [t.day, t.method, t.cents]),
+      [[today, "cash", 2500], [today, "khqr", 9000]],
+    );
+  }
+  r = await main("GET", `/api/payments?from=${plus(1)}&to=${plus(2)}`);
+  assert.deepEqual(r.data.totals, []);
+  assert.equal((await main("GET", `/api/payments?from=nope&to=${today}`)).status, 400);
+  assert.equal((await main("GET", `/api/payments?from=${today}&to=${plus(-1)}`)).status, 400);
+  assert.equal((await anon("GET", `/api/payments?from=${today}&to=${today}`)).status, 401);
   r = await main("PUT", `/api/invoices/${id}`, { extras: [{ desc: "Laundry", qty: "1", price: "5" }], discount: "2" });
   assert.equal(r.data.extras[0].desc, "Laundry");
   const shift = await books("GET", `/api/log?booking=${id}`);
   assert.deepEqual(
     shift.data.events.map((e) => e.action),
-    ["book", "checkin", "checkout", "payment"],
+    ["book", "checkin", "checkout", "payment", "payment"],
   );
   assert.equal(shift.data.events[3].name, "Vanna Books");
   // The check-out amount is worked out by the server (1 night: $45 Main,

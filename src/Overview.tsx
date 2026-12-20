@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -9,6 +9,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { Badge, useHotel } from "./context";
+import { api } from "./api";
 import { day, findRoom, nights, roomInfo, type Booking } from "./model";
 import { initials } from "./Users";
 
@@ -33,12 +34,30 @@ const money = new Intl.NumberFormat("en-US", {
 });
 const usd = (cents: number) => money.format(cents / 100);
 
+type Paid = { day: string; method: string; cents: number };
+const sumOf = (
+  rows: { today: number; month: number }[],
+  key: "today" | "month",
+) => rows.reduce((sum, row) => sum + row[key], 0);
+
 // Status order chosen so neighbouring colours stay apart for colour-blind
 // readers: Available, Occupied, Cleaning, Reserved, Maintenance.
 const STATUS_ORDER = [0, 1, 3, 2, 4];
 
 export function Overview() {
-  const { db, t, labels, date, price, open, go, mode, bothPrices } = useHotel();
+  const {
+    db,
+    t,
+    labels,
+    date,
+    price,
+    open,
+    go,
+    mode,
+    bothPrices,
+    methodNames,
+    stamp,
+  } = useHotel();
   const [tip, setTip] = useState<number | null>(null);
   const today = day();
   const tomorrow = addDays(today, 1);
@@ -185,6 +204,40 @@ export function Overview() {
     }, new Map<string, number>()),
   ].sort((a, b) => b[1] - a[1]);
   const topRevenue = Math.max(1, ...revenueByType.map(([, v]) => v));
+
+  // Money taken this month, from the payments recorded on invoices.
+  const [paid, setPaid] = useState<Paid[] | null>(null);
+  useEffect(() => {
+    let current = true;
+    api<{ totals: Paid[] }>(
+      "GET",
+      `/api/payments?from=${monthStart}&to=${today}`,
+    )
+      .then((r) => current && setPaid(r.totals))
+      .catch(() => current && setPaid([]));
+    return () => {
+      current = false;
+    };
+  }, [stamp, monthStart, today]);
+  const group = (method: string) =>
+    method === "cash" ? "cash" : method === "card" ? "card" : "khqr";
+  const payRows = [
+    { key: "cash", label: methodNames.cash },
+    { key: "khqr", label: "KHQR / " + t("ធនាគារ", "Bank") },
+    { key: "card", label: methodNames.card },
+  ]
+    .map((row) => {
+      const mine = (paid ?? []).filter((p) => group(p.method) === row.key);
+      return {
+        ...row,
+        today: mine
+          .filter((p) => p.day === today)
+          .reduce((sum, p) => sum + p.cents, 0),
+        month: mine.reduce((sum, p) => sum + p.cents, 0),
+      };
+    })
+    // Card only appears once a card payment has been taken this month.
+    .filter((row) => row.key !== "card" || row.month);
 
   return (
     <>
@@ -348,6 +401,76 @@ export function Overview() {
           )}
         </section>
 
+        <section className="card cashIn">
+          <div className="cardHead">
+            <h2>{t("ប្រាក់ដែលបានទទួល", "Payments received")}</h2>
+            <small className="muted">
+              {t("តាមវិធីបង់ប្រាក់", "by payment method")}
+            </small>
+          </div>
+          <table className="payTable">
+            <thead>
+              <tr>
+                <td />
+                <th scope="col">{t("ថ្ងៃនេះ", "Today")}</th>
+                <th scope="col">{t("ខែនេះ", "This month")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payRows.map(({ key, label, today: a, month: b }) => (
+                <tr key={key}>
+                  <th scope="row">{label}</th>
+                  <td>{paid ? usd(a) : "…"}</td>
+                  <td>{paid ? usd(b) : "…"}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">{t("សរុប", "Total")}</th>
+                <td>{paid ? usd(sumOf(payRows, "today")) : "…"}</td>
+                <td>{paid ? usd(sumOf(payRows, "month")) : "…"}</td>
+              </tr>
+            </tfoot>
+          </table>
+          <p className="muted payNote">
+            {t(
+              "ប្រាក់ដែលបានកត់ត្រាលើវិក្កយបត្រ តាមថ្ងៃដែលទទួល។",
+              "Payments recorded on invoices, by the day they were taken.",
+            )}
+          </p>
+        </section>
+
+        <section className="card revenueType">
+          <div className="cardHead">
+            <h2>
+              {t("ចំណូលតាមប្រភេទបន្ទប់", "Revenue by room type")}
+              {bothPrices && <small className="muted"> · {mode}</small>}
+            </h2>
+            <small className="muted">{t("ខែនេះ", "this month")}</small>
+          </div>
+          {revenueByType.length ? (
+            <ul className="meters ranked">
+              {revenueByType.map(([type, cents]) => (
+                <li key={type}>
+                  <span>{type}</span>
+                  <b>{usd(cents)}</b>
+                  <span className="meter" aria-hidden="true">
+                    <i style={{ width: (100 * cents) / topRevenue + "%" }} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted empty">
+              {t(
+                "មិនទាន់មានភ្ញៀវចាកចេញក្នុងខែនេះ",
+                "No checked-out stays this month yet",
+              )}
+            </p>
+          )}
+        </section>
+
         <section className="card">
           <div className="cardHead">
             <h2>{t("ស្ថានភាពបន្ទប់ឥឡូវ", "Room status now")}</h2>
@@ -396,36 +519,6 @@ export function Overview() {
               </li>
             ))}
           </ul>
-        </section>
-
-        <section className="card">
-          <div className="cardHead">
-            <h2>
-              {t("ចំណូលតាមប្រភេទបន្ទប់", "Revenue by room type")}
-              {bothPrices && <small className="muted"> · {mode}</small>}
-            </h2>
-            <small className="muted">{t("ខែនេះ", "this month")}</small>
-          </div>
-          {revenueByType.length ? (
-            <ul className="meters ranked">
-              {revenueByType.map(([type, cents]) => (
-                <li key={type}>
-                  <span>{type}</span>
-                  <b>{usd(cents)}</b>
-                  <span className="meter" aria-hidden="true">
-                    <i style={{ width: (100 * cents) / topRevenue + "%" }} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted empty">
-              {t(
-                "មិនទាន់មានភ្ញៀវចាកចេញក្នុងខែនេះ",
-                "No checked-out stays this month yet",
-              )}
-            </p>
-          )}
         </section>
       </div>
     </>

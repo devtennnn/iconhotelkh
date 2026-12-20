@@ -2388,12 +2388,16 @@ button:disabled {
   grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
   gap: 16px;
 }
-/* Cards of the dashboard grid: three per row, the chart two wide. */
+/* Cards of the dashboard grid: the chart beside recent bookings, then
+   two cards per row. */
 .dash > .card {
-  grid-column: span 4;
+  grid-column: span 6;
 }
 .dash > .nightly {
   grid-column: span 8;
+}
+.dash > .recent {
+  grid-column: span 4;
 }
 .kpi {
   display: grid;
@@ -2709,12 +2713,8 @@ button.link svg {
   .kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .dash > .card {
-    grid-column: span 6;
-  }
   .dash > .nightly,
-  .dash > .recent,
-  .dash > .card:last-child {
+  .dash > .recent {
     grid-column: 1 / -1;
   }
 }
@@ -2762,4 +2762,40 @@ button.link svg {
   .dash .tip {
     display: none;
   }
+}
+
+/* Payments received, by method */
+.payTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.payTable th,
+.payTable td {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line-2);
+  text-align: right;
+}
+.payTable th[scope="row"] {
+  text-align: left;
+  font-weight: 500;
+}
+.payTable thead th {
+  padding-top: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.payTable tfoot th,
+.payTable tfoot td {
+  border-bottom: 0;
+  font-weight: 700;
+}
+.payTable tfoot td:last-child {
+  font-size: 16px;
+}
+.payNote {
+  margin-top: 10px;
+  font-size: 12.5px;
 }

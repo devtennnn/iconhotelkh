@@ -28,6 +28,7 @@ Admin and Accountant accounts open on the **Dashboard**. Reception starts on Roo
 - **Today:** occupancy and arrivals.
 - **This month so far:** room nights and room revenue, each compared with the same days of last month.
 - **Rooms taken each night:** a chart for the whole month. Nights still to come count current guests and reservations.
+- **Payments received:** money recorded on invoices, today and this month, split into Cash and KHQR / Bank. Card appears only once a card payment has been taken that month.
 - **Recent bookings.**
 - **Room status now.**
 - **Rooms and revenue by room type.**
