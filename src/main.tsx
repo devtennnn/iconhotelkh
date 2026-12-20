@@ -12,6 +12,7 @@ import {
   UserCog,
   Clock,
   LayoutDashboard,
+  Ellipsis,
 } from "lucide-react";
 import { type Page, type Hotel, locale, alternate, day } from "./model";
 import {
@@ -42,6 +43,9 @@ const navigation = {
   users: UserCog,
 };
 const pages = Object.keys(navigation) as Page[];
+/* On phones and tablets the menu is a bar along the bottom: it holds this
+   many pages, and the rest go under "More". */
+const BAR = 5;
 
 /* Rooms and bookings that differ between two versions of the hotel, as
    the server expects them: each with the version this screen last saw. */
@@ -91,6 +95,21 @@ function App({
   // Accounts limited to one rate never see the other one or the switch.
   const second = prices === "both" ? chosen : prices === "second";
   const [chosenPage, setPage] = useState<Page>(home);
+  const [more, setMore] = useState(false); // the "More" menu on the bottom bar
+  useEffect(() => {
+    if (!more) return;
+    // Escape, or a tap anywhere outside the menu and its button, closes it.
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setMore(false);
+    const tap = (e: PointerEvent) =>
+      !(e.target as Element).closest?.(".moreMenu, .moreButton") &&
+      setMore(false);
+    addEventListener("keydown", key);
+    addEventListener("pointerdown", tap);
+    return () => {
+      removeEventListener("keydown", key);
+      removeEventListener("pointerdown", tap);
+    };
+  }, [more]);
   // If this account's role changes, leave pages the new role cannot use.
   const page = allowed.includes(chosenPage) ? chosenPage : home;
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -250,21 +269,65 @@ function App({
           </div>
           <div className="rail">
             <nav>
-              {allowed.map((p) => {
+              {allowed.map((p, i) => {
                 const Icon = navigation[p];
+                const inMore = allowed.length > BAR && i >= BAR;
                 return (
                   <button
                     key={p}
-                    className={page === p ? "active" : ""}
+                    className={
+                      (page === p ? "active" : "") + (inMore ? " inMore" : "")
+                    }
                     aria-current={page === p ? "page" : undefined}
-                    onClick={() => go(p)}
+                    onClick={() => {
+                      setMore(false);
+                      go(p);
+                    }}
                   >
                     <Icon />
                     {tabs[p]}
                   </button>
                 );
               })}
+              {allowed.length > BAR && (
+                <button
+                  className={
+                    "moreButton" +
+                    (more || allowed.indexOf(page) >= BAR ? " active" : "")
+                  }
+                  aria-expanded={more}
+                  aria-controls="moreMenu"
+                  onClick={() => setMore(!more)}
+                >
+                  <Ellipsis />
+                  {t("ច្រើនទៀត", "More")}
+                </button>
+              )}
             </nav>
+            {more && (
+              <>
+                <div id="moreMenu" className="moreMenu" role="menu">
+                  {allowed.slice(BAR).map((p) => {
+                    const Icon = navigation[p];
+                    return (
+                      <button
+                        key={p}
+                        role="menuitem"
+                        className={page === p ? "active" : ""}
+                        aria-current={page === p ? "page" : undefined}
+                        onClick={() => {
+                          setMore(false);
+                          go(p);
+                        }}
+                      >
+                        <Icon />
+                        {tabs[p]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
             <div className="facade" aria-hidden="true" />
           </div>
           <div className="crumb flex">

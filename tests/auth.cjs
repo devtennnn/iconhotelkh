@@ -16,7 +16,7 @@ const assert = require("node:assert/strict");
     });
     await p.goto(process.env.BASE_URL || "http://127.0.0.1:8799");
     const click = (t) => p.getByText(t, { exact: true }).first().click();
-    const nav = () => p.locator("nav button").allInnerTexts();
+    const nav = () => p.locator("nav button:not(.moreButton)").allInnerTexts();
     const users = () =>
       p.evaluate(() =>
         fetch("/api/state").then((r) => r.json()).then((d) => d.users),

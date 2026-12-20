@@ -128,7 +128,10 @@ async function signIn(p) {
     await click("102");
     await click("Mark ready");
     await p.setViewportSize({ width: 375, height: 800 });
-    await click("Settings");
+    // On a phone the bar holds five pages; Settings is under More.
+    await p.locator("nav .moreButton").click();
+    await p.locator(".moreMenu").getByText("Settings", { exact: true }).click();
+    await p.locator(".moreMenu").waitFor({ state: "detached" });
     await click("Remove sample data");
     await p.locator(".room").first().waitFor();
     await click("Rooms");

@@ -130,6 +130,11 @@ nav .active:hover {
 nav .active svg {
   color: var(--gold);
 }
+/* "More" only exists on the bottom bar (phones and tablets). */
+nav .moreButton,
+.moreMenu {
+  display: none;
+}
 .facade {
   flex: none;
   aspect-ratio: 240 / 260;
@@ -943,6 +948,49 @@ form > .primary {
   nav .active svg {
     color: var(--main);
     stroke-width: 2.3;
+  }
+  /* Pages past the fifth go under "More". */
+  nav .inMore {
+    display: none;
+  }
+  nav .moreButton {
+    display: flex;
+  }
+  .moreMenu {
+    position: absolute;
+    right: 8px;
+    bottom: calc(100% + 8px);
+    display: grid;
+    min-width: 200px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: 0 12px 32px #13233a2e;
+  }
+  .moreMenu button {
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 46px;
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: var(--ink-2);
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .moreMenu button:hover {
+    background: var(--subtle);
+  }
+  .moreMenu .active {
+    background: var(--subtle);
+    color: var(--main);
+    font-weight: 600;
+  }
+  .moreMenu svg {
+    width: 20px;
+    height: 20px;
   }
   .tools {
     margin-top: 28px;
