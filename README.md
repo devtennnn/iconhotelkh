@@ -40,3 +40,7 @@ Use a recent Node.js release with npm. Run these commands in this directory.
 - `npm test` runs the booking, storage compatibility and staff sign-in tests with isolated Chrome profiles. Install Google Chrome first.
 
 The React components live in `src`. Edit `base.css` and `hotel.css` for styles. Regenerate `hotel.bundle.js` with the build command after editing the source.
+
+## Deployment
+
+Every push to `main` on GitHub deploys the site to Cloudflare at https://iconhotelkh.limchilong-kh.workers.dev. Cloudflare does not rebuild the source: it publishes the committed `hotel.bundle.js`, so run `npm run build` and commit the bundle before pushing. `wrangler.jsonc` copies only the site files into `dist/` for upload. Each browser keeps its own data, so records entered on the website stay in that browser.
