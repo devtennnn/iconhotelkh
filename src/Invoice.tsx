@@ -220,6 +220,11 @@ export function Invoice({ booking: b }: { booking: Booking }) {
   const paid = sheet.payments.reduce((sum, p) => sum + p.amount, 0);
   const balance = total - paid;
   const khr = count(profile.khr);
+  // Riel amounts use the rate in the hotel details; shown only when it is set.
+  const inRiel = (cents: number) =>
+    "៛" + Math.round((cents / 100) * khr).toLocaleString("en-US");
+  const rielNote = (cents: number) =>
+    khr > 0 && <small className="khr">{inRiel(cents)}</small>;
   const methods = methodNames;
   const roomNum = room?.num ?? b.num;
   const when = (iso: string) =>
@@ -586,8 +591,14 @@ export function Invoice({ booking: b }: { booking: Booking }) {
                   {l.note && <small>{l.note}</small>}
                 </td>
                 <td>{l.qty}</td>
-                <td>{usd(l.unit)}</td>
-                <td>{usd(Math.round(l.qty * l.unit))}</td>
+                <td>
+                  {usd(l.unit)}
+                  {rielNote(l.unit)}
+                </td>
+                <td>
+                  {usd(Math.round(l.qty * l.unit))}
+                  {rielNote(Math.round(l.qty * l.unit))}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -639,9 +650,7 @@ export function Invoice({ booking: b }: { booking: Booking }) {
             {khr > 0 && (
               <div className="riel">
                 <span>{t("សរុបជារៀល", "Total in riel")}</span>
-                <span>
-                  ៛{Math.round((total / 100) * khr).toLocaleString("en-US")}
-                </span>
+                <span>{inRiel(total)}</span>
               </div>
             )}
             {paid > 0 && (
@@ -658,6 +667,12 @@ export function Invoice({ booking: b }: { booking: Booking }) {
                   </span>
                   <b>{usd(Math.abs(balance))}</b>
                 </div>
+                {khr > 0 && balance !== 0 && (
+                  <div className="riel">
+                    <span>{t("ជារៀល", "In riel")}</span>
+                    <span>{inRiel(Math.abs(balance))}</span>
+                  </div>
+                )}
               </>
             )}
             {khr > 0 && (

@@ -2041,6 +2041,10 @@ button:disabled {
   display: block;
   font-size: 12px;
 }
+.invLines td small.khr {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
 .invBottom {
   display: grid;
   grid-template-columns: 1fr minmax(250px, 300px);

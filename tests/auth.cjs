@@ -161,6 +161,13 @@ const assert = require("node:assert/strict");
     await click("Invoice");
     await p.getByLabel("Edit invoice", { exact: true }).click();
     await p.getByText("Hotel details").waitFor();
+    // With a riel rate set, each line, the total and the balance show riel.
+    await p.getByLabel("Riel rate (៛ per $1)", { exact: true }).fill("4100");
+    await p.locator(".invTotals", { hasText: "$1 = ៛4,100" }).waitFor();
+    const unit = await p.locator(".invLines tbody tr").first().locator("td").nth(3).innerText();
+    const [usd, khr] = unit.split("\n");
+    assert.equal(khr, "៛" + Math.round(parseFloat(usd.slice(1)) * 4100).toLocaleString("en-US"));
+    await p.locator(".invTotals .riel", { hasText: "Total in riel" }).waitFor();
     await p.keyboard.press("Escape");
     await click("Reports");
     await p.locator(".reportStats").waitFor();
