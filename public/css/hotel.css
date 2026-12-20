@@ -853,6 +853,17 @@ form > .primary {
 .reportBox tbody tr:hover {
   background: var(--subtle);
 }
+/* Riel equivalent under a dollar amount (rate from the hotel details). */
+.khrSub {
+  display: block;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.comparison .khrSub {
+  text-align: right;
+}
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) {

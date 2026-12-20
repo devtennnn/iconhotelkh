@@ -38,7 +38,13 @@ export function Reports({
   range: Range;
   setRange: (range: Range) => void;
 }) {
-  const { db, t, mode, second, price, date, bothPrices } = useHotel();
+  const { db, t, mode, second, price, date, bothPrices, profile } = useHotel();
+  // Riel rate from the hotel invoice details; riel is shown only when set.
+  const khr = Math.max(0, parseFloat(profile.khr ?? "") || 0);
+  const riel = (cents: number) =>
+    khr > 0
+      ? "៛" + Math.round((cents / 100) * khr).toLocaleString("en-US")
+      : "";
   const { from, to } = range;
   function change(next: Range) {
     if (!next.from || !next.to || next.from > next.to)
@@ -55,8 +61,13 @@ export function Reports({
     other = total(alternate);
   const title = t("របាយការណ៍ហិរញ្ញវត្ថុ", "Financial report");
   const roomNights = t("ចំនួនយប់", "Room nights");
-  const summary = [
-    [t("ចំណូលបន្ទប់ប៉ាន់ស្មាន", "Estimated room revenue"), usd(second ? other : main)],
+  const shown = second ? other : main;
+  const summary: Cell[][] = [
+    [
+      t("ចំណូលបន្ទប់ប៉ាន់ស្មាន", "Estimated room revenue"),
+      usd(shown),
+      ...(khr > 0 ? [riel(shown)] : []),
+    ],
     [roomNights, stays.reduce((sum, b) => sum + nights(b), 0)],
   ];
   const headers = [
@@ -66,6 +77,7 @@ export function Reports({
     t("តម្លៃក្នុងមួយយប់", "Nightly rate"),
     t("សរុប", "Total"),
   ];
+  const rielHeader = t("សរុប (៛)", "Total (៛)");
   const lines = stays.map((b) => {
     const cents = Math.round(price(b) * 100);
     return [
@@ -76,10 +88,13 @@ export function Reports({
       usd(cents * nights(b)),
     ];
   });
+  const rielTotals = stays.map((b) =>
+    riel(Math.round(price(b) * 100) * nights(b)),
+  );
   const comparison = [
-    [t("ចម្បង", "Main"), usd(main)],
-    [t("ទីពីរ", "Second"), usd(other)],
-    [t("ផលខុសគ្នា", "Difference"), usd(main - other)],
+    [t("ចម្បង", "Main"), usd(main), riel(main)],
+    [t("ទីពីរ", "Second"), usd(other), riel(other)],
+    [t("ផលខុសគ្នា", "Difference"), usd(main - other), riel(main - other)],
   ];
   const note = t(
     "គិតតាមថ្ងៃចេញ។ ការស្នាក់នៅក្នុងថ្ងៃតែមួយគិតមួយយប់។ មិនរាប់ការកក់ ភ្ញៀវកំពុងស្នាក់នៅ ឬការកក់ដែលបានសម្អាតទេ។ ចំណូលនេះមិនបញ្ជាក់ថាបានទទួលប្រាក់ទេ។",
@@ -88,14 +103,22 @@ export function Reports({
   function exportReport() {
     download(
       [
-        ["ICON Hotel", title, ...(bothPrices ? [mode] : []), "USD"],
+        [
+          "ICON Hotel",
+          title,
+          ...(bothPrices ? [mode] : []),
+          "USD",
+          ...(khr > 0 ? ["$1 = ៛" + khr.toLocaleString("en-US")] : []),
+        ],
         [from, to],
         [note],
         ...summary,
-        ...(bothPrices ? [comparison.flat()] : []),
+        ...(bothPrices
+          ? [comparison.flatMap(([l, v, r]) => (khr > 0 ? [l, v, r] : [l, v]))]
+          : []),
         [],
-        headers,
-        ...lines,
+        khr > 0 ? [...headers, rielHeader] : headers,
+        ...lines.map((line, i) => (khr > 0 ? [...line, rielTotals[i]] : line)),
       ],
       "ICON-" +
         (bothPrices ? (second ? "Second-" : "Main-") : "") +
@@ -163,19 +186,23 @@ export function Reports({
         </label>
       </div>
       <div className="stats reportStats">
-        {summary.map(([label, value], i) => (
+        {summary.map(([label, value, inRiel], i) => (
           <div key={label} className={"stat s" + (i + 1)}>
             {label}
             <strong>{value}</strong>
+            {inRiel && <small className="khrSub">{inRiel}</small>}
           </div>
         ))}
       </div>
       {bothPrices && (
         <div className="comparison">
-          {comparison.map(([label, value]) => (
+          {comparison.map(([label, value, inRiel]) => (
             <div key={label}>
               <span>{label}</span>
-              <b>{value}</b>
+              <b>
+                {value}
+                {inRiel && <small className="khrSub">{inRiel}</small>}
+              </b>
             </div>
           ))}
         </div>
@@ -202,7 +229,12 @@ export function Reports({
               {lines.map((line, i) => (
                 <tr key={stays[i].id}>
                   {line.map((cell, j) => (
-                    <td key={headers[j]}>{j ? cell : date(String(cell))}</td>
+                    <td key={headers[j]}>
+                      {j ? cell : date(String(cell))}
+                      {j === line.length - 1 && rielTotals[i] && (
+                        <small className="khrSub">{rielTotals[i]}</small>
+                      )}
+                    </td>
                   ))}
                 </tr>
               ))}

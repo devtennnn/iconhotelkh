@@ -171,6 +171,13 @@ const assert = require("node:assert/strict");
     await p.keyboard.press("Escape");
     await click("Reports");
     await p.locator(".reportStats").waitFor();
+    // The report repeats the revenue in riel at the same rate.
+    const revenue = await p.locator(".reportStats .stat").first().innerText();
+    const [, dollarsText, rielText] = revenue.split("\n");
+    assert.equal(
+      rielText,
+      "៛" + Math.round(parseFloat(dollarsText.replace(/[$,]/g, "")) * 4100).toLocaleString("en-US"),
+    );
     await logout();
 
     // A disabled account can no longer sign in.
