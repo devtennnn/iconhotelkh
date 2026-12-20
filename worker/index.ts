@@ -9,6 +9,7 @@ import {
   alternate,
   initialHotel,
   live,
+  nights,
   type Booking,
   type Rates,
   type Room,
@@ -374,6 +375,7 @@ interface LogInput {
   guest?: string;
   room?: number | string;
   amount?: number;
+  secondAmount?: number;
   method?: string;
   state?: number;
 }
@@ -387,7 +389,9 @@ function logInput(v: unknown): LogInput | null {
   if (e.room !== undefined)
     out.room =
       isInt(e.room) || typeof e.room === "string" ? String(e.room).slice(0, 20) : fail(400, "invalid");
-  if (e.amount !== undefined) out.amount = isInt(e.amount) ? e.amount : fail(400, "invalid");
+  // Check-out amounts are worked out by the server from the stored rates.
+  if (e.amount !== undefined && out.action !== "checkout")
+    out.amount = isInt(e.amount) ? e.amount : fail(400, "invalid");
   if (e.method !== undefined) out.method = text(e.method, 20);
   if (e.state !== undefined) out.state = isInt(e.state) ? e.state : fail(400, "invalid");
   return out;
@@ -397,7 +401,8 @@ function logStatement(env: Env, me: Me, e: LogInput) {
   const { date, shift } = shiftKey(now);
   return env.DB.prepare(
     `INSERT INTO log (at, date, shift, user, name, role, action, booking, guest,
-     room, amount, method, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     room, amount, second_amount, method, state)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     now.toISOString(),
     date,
@@ -410,6 +415,7 @@ function logStatement(env: Env, me: Me, e: LogInput) {
     e.guest ?? null,
     e.room === undefined ? null : String(e.room),
     e.amount ?? null,
+    e.secondAmount ?? null,
     e.method ?? null,
     e.state ?? null,
   );
@@ -427,13 +433,23 @@ interface LogRow {
   guest: string | null;
   room: string | null;
   amount: number | null;
+  second_amount: number | null;
   method: string | null;
   state: number | null;
 }
-const eventOf = (r: LogRow) => {
+/* A check-out amount depends on the rate, so each account receives only the
+   amount for the prices it may see. Payments are real money and are shown as
+   recorded. */
+const eventOf = (prices: Prices) => (r: LogRow) => {
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(r)) if (v !== null) out[k] = v;
+  for (const [k, v] of Object.entries(r)) if (v !== null && k !== "second_amount") out[k] = v;
   if (r.room !== null && /^\d+$/.test(r.room)) out.room = Number(r.room);
+  if (r.action === "checkout") {
+    if (prices === "second") {
+      if (r.second_amount === null) delete out.amount;
+      else out.amount = r.second_amount;
+    } else if (prices === "both" && r.second_amount !== null) out.secondAmount = r.second_amount;
+  }
   return out;
 };
 
@@ -658,6 +674,14 @@ async function saveHotel(env: Env, me: Me, data: Record<string, any>) {
       statements.push(
         env.DB.prepare("UPDATE snapshots SET rooms = ?, bookings = ? WHERE id = ?").bind(JSON.stringify(rooms), JSON.stringify(bookings), s.id),
       );
+    }
+  }
+  if (event?.action === "checkout") {
+    // The amount at each rate, from the rates the server stored for the stay.
+    const stay = written.find((b) => b.id === event.booking && b.state === 5);
+    if (stay) {
+      event.amount = Math.round(stay.rate * 100) * nights(stay);
+      event.secondAmount = Math.round(alternate(stay) * 100) * nights(stay);
     }
   }
   if (event) statements.push(logStatement(env, me, event));
@@ -937,7 +961,7 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
       : isDay(date) && shift
         ? await env.DB.prepare("SELECT * FROM log WHERE date = ? AND shift = ? ORDER BY id").bind(date, shift).all<LogRow>()
         : fail(400, "invalid");
-    return json({ events: rows.results.map(eventOf) });
+    return json({ events: rows.results.map(eventOf(me.prices)) });
   }
 
   let m = path.match(/^\/api\/invoices\/(\d+)$/);

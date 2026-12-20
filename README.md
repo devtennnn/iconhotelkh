@@ -20,7 +20,7 @@ The first time the app opens with an empty database, it asks you to create the a
 
 Accounts are stored in the database. The server checks passwords, which are kept only as salted PBKDF2 hashes, and checks the role on every request, so the rules hold even for someone using the browser's developer tools. After five wrong passwords an account is locked for 15 minutes. A sign-in ends when the browser is closed, after about 12 hours without use, or when an admin disables the account or changes its password. At least one active admin is always kept, and admins cannot disable or delete their own account.
 
-Each account also has **Prices shown**: Main only, Second only, or Main and Second. New Reception accounts default to Main only. Admin and Accountant accounts default to Main and Second. Only accounts that see both rates get the Main/Second switch. Others always see their one rate: the server never sends them the other one. Booking rates are always taken from the room by the server. Admins change this per account under Users → Edit.
+Each account also has **Prices shown**: Main only, Second only, or Main and Second. New Reception accounts default to Main only. Admin and Accountant accounts default to Main and Second. Only accounts that see both rates get the Main/Second switch. Others always see their one rate: the server never sends them the other one. Booking rates are always taken from the room by the server. The server also works out each check-out amount in the shift log at both rates, and sends each account only the one it may see. Admins change this per account under Users → Edit.
 
 ## Shifts
 

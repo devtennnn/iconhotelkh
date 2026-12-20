@@ -49,6 +49,7 @@ export interface LogEvent {
   guest?: string;
   room?: number | string;
   amount?: number; // cents
+  secondAmount?: number; // cents, check-out at the Second rate (Main and Second accounts only)
   method?: string;
   state?: number; // new room status for "room"
 }

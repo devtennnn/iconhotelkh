@@ -42,7 +42,11 @@ export function ShiftReport() {
     actionNames,
     methodNames,
     stamp,
+    second,
   } = useHotel();
+  // A check-out amount follows the Main/Second switch, like every other price.
+  const amountOf = (e: LogEvent) =>
+    second && e.secondAmount !== undefined ? e.secondAmount : e.amount;
   const current = shiftKey(new Date());
   const [when, setWhen] = useState(current.date);
   const [shift, setShift] = useState<Shift>(current.shift);
@@ -246,10 +250,10 @@ export function ShiftReport() {
                   <td>{e.guest ?? "—"}</td>
                   <td>{e.room ?? "—"}</td>
                   <td>
-                    {e.amount === undefined
+                    {amountOf(e) === undefined
                       ? "—"
                       : (e.action === "paymentRemoved" ? "−" : "") +
-                        usd(e.amount)}
+                        usd(amountOf(e)!)}
                   </td>
                 </tr>
               ))}

@@ -476,10 +476,7 @@ function BookingDetail({ booking: b }: { booking: Booking }) {
           booking: b.id,
           guest: b.name,
           room: room?.num ?? b.num,
-          amount:
-            state === 5
-              ? Math.round(price(final) * 100) * nights(final)
-              : undefined,
+          // The server adds the check-out amount from the stored rates.
         },
       },
     );

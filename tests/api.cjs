@@ -167,6 +167,17 @@ const plus = (n) =>
     ["book", "checkin", "checkout", "payment"],
   );
   assert.equal(shift.data.events[3].name, "Vanna Books");
+  // The check-out amount is worked out by the server (1 night: $45 Main,
+  // $40 Second), whatever the browser sent, and each account only receives
+  // the amount for the rate it may see.
+  const out = (events) => events.find((e) => e.action === "checkout");
+  assert.deepEqual([out(shift.data.events).amount, out(shift.data.events).secondAmount], [4500, 4000]);
+  const seenBy = async (c) => out((await c("GET", `/api/log?date=${today}&shift=${out(shift.data.events).shift}`)).data.events);
+  const asSecond = await seenBy(second);
+  assert.deepEqual([asSecond.amount, asSecond.secondAmount], [4000, undefined]);
+  assert.ok(!JSON.stringify((await second("GET", `/api/log?booking=${id}`)).data).includes("4500"));
+  const asMain = await seenBy(main);
+  assert.deepEqual([asMain.amount, asMain.secondAmount], [4500, undefined]);
 
   // Clear and restore the guest list.
   r = await admin("POST", "/api/guests/clear");
