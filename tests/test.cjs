@@ -15,18 +15,21 @@ async function signIn(p) {
 (async () => {
   let browser = await chromium.launch({ channel: "chrome" });
   try {
-    let p = await browser.newPage();
+    let p = await browser.newPage({ timezoneId: "Asia/Phnom_Penh" });
     p.on("pageerror", console.error);
     p.on("dialog", (d) => {
       console.log(d.message());
       d.accept();
     });
-    await p.goto(
-      "file://" + process.cwd() + "/" + (process.env.ENTRY || "public/index.html"),
-    );
-    p.setDefaultTimeout(2500);
+    await p.goto(process.env.BASE_URL || "http://127.0.0.1:8799");
+    p.setDefaultTimeout(5000);
     await signIn(p);
     let click = (t) => p.getByText(t, { exact: true }).first().click();
+    // Saving goes to the server; the window closes once it is stored.
+    let save = async () => {
+      await click("Save");
+      await p.locator("dialog[open]").waitFor({ state: "detached" });
+    };
     console.log(
       await p.locator(".room").count(),
       await p.evaluate(async () => {
@@ -40,7 +43,7 @@ async function signIn(p) {
       await click("102");
       await p.fill("[name=rate]", "22");
       await p.fill("[name=secondRate]", second);
-      await click("Save");
+      await save();
       await click("Rooms");
     }
     await setRates("22");
@@ -48,7 +51,7 @@ async function signIn(p) {
     await p.locator("dialog .primary").click();
     await p.fill("[name=name]", "Guest Test");
     await p.selectOption("[name=state]", "1");
-    await click("Save");
+    await save();
     await p.reload();
     await click("Second");
     await p
@@ -85,6 +88,7 @@ async function signIn(p) {
     await click("Guest Test");
     await p.locator("dialog button").filter({ hasText: "Guest Test" }).click();
     await click("Check out");
+    await p.locator("dialog[open]").waitFor({ state: "detached" });
     await click("Reports");
     await click("Today");
     if (/expense|balance/i.test(await p.locator("main").innerText()))
@@ -118,6 +122,7 @@ async function signIn(p) {
     await p.setViewportSize({ width: 375, height: 800 });
     await click("Settings");
     await click("Remove sample data");
+    await p.locator(".room").first().waitFor();
     await click("Rooms");
     await p.locator(".room").waitFor();
     console.log(await p.locator(".room").count());

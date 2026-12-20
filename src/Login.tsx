@@ -1,24 +1,23 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Globe, LockKeyhole, ShieldCheck } from "lucide-react";
 import { locale } from "./model";
-import { MIN_PASSWORD, makeUser, normalise, verify, type User } from "./auth";
+import { MIN_PASSWORD, normalise } from "./auth";
+import { api, message } from "./api";
 
-/* Sign-in screen. With no accounts yet, it creates the first administrator. */
+/* Sign-in screen. With no accounts yet, it creates the first administrator.
+   The server checks the password and locks an account for a while after
+   repeated wrong passwords. */
 export function Login({
-  users,
-  onLogin,
-  onCreate,
+  setup,
+  onDone,
 }: {
-  users: User[];
-  onLogin: (user: User) => void;
-  onCreate: (user: User) => void;
+  setup: boolean;
+  onDone: () => void;
 }) {
   const [en, setEnglish] = useState(localStorage.lang === "en");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failures, setFailures] = useState(0);
   const { t } = locale(en);
-  const setup = users.length === 0;
   useEffect(() => {
     document.documentElement.lang = en ? "en" : "km";
   }, [en]);
@@ -42,26 +41,22 @@ export function Login({
         );
       if (f.password !== f.confirm)
         return setError(t("ពាក្យសម្ងាត់មិនដូចគ្នា", "Passwords do not match"));
-      setBusy(true);
-      onCreate(await makeUser({ ...f, role: "admin" } as never));
-      return;
     }
     setBusy(true);
-    // Slow down repeated guessing on a shared front-desk computer.
-    if (failures >= 3)
-      await new Promise((r) => setTimeout(r, 1000 * (failures - 2)));
-    const user = users.find((u) => u.username === normalise(f.username));
-    const ok = user ? await verify(user, f.password) : false;
-    setBusy(false);
-    if (!user || !ok) {
-      setFailures(failures + 1);
-      return setError(
-        t("ឈ្មោះអ្នកប្រើ ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ", "Incorrect username or password"),
+    try {
+      await api(
+        "POST",
+        setup ? "/api/setup" : "/api/login",
+        setup
+          ? { name: f.name, username: f.username, password: f.password }
+          : { username: f.username, password: f.password },
       );
+      onDone();
+    } catch (err) {
+      setBusy(false);
+      setError(message(err, t));
+      if ((err as { problem?: string }).problem === "setupDone") onDone();
     }
-    if (!user.active)
-      return setError(t("គណនីនេះត្រូវបានបិទ", "This account is disabled"));
-    onLogin(user);
   }
 
   return (

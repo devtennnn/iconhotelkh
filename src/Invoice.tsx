@@ -14,21 +14,9 @@ import {
 } from "lucide-react";
 import { Badge, useHotel } from "./context";
 import { day, findRoom, live, nights, type Booking } from "./model";
-import { shiftOf, type Shift } from "./shifts";
+import type { Shift } from "./shifts";
+import { api, useAutosave, type Profile } from "./api";
 
-/* Hotel details shown on every invoice. Stored apart from the hotel
-   records (key "iconHotel"), so invoices never change booking data. */
-export type Profile = {
-  address: string;
-  phone: string;
-  email: string;
-  website: string;
-  tin: string;
-  bank: string;
-  note: string;
-  vat: string;
-  khr: string;
-};
 type Extra = { desc: string; qty: string; price: string };
 /* Each payment keeps who took it and on which shift, for the handover. */
 type Payment = {
@@ -56,40 +44,6 @@ const blankProfile: Profile = {
   khr: "",
 };
 const blankSheet: Sheet = { extras: [], discount: "", payments: [] };
-
-function load<T>(key: string, fallback: T): T {
-  try {
-    return { ...fallback, ...JSON.parse(localStorage.getItem(key) || "{}") };
-  } catch {
-    return fallback;
-  }
-}
-function loadSheet(id: number): Sheet {
-  try {
-    const all = JSON.parse(localStorage.getItem("iconHotelInvoices") || "{}");
-    const { paid, method, ...saved } = all[id] ?? {};
-    const sheet: Sheet = { ...blankSheet, ...saved };
-    // Earlier invoices kept one "amount paid" figure: show it as a payment.
-    if (!saved.payments && cents(paid ?? ""))
-      sheet.payments = [
-        { id: 0, amount: cents(paid), method: method ?? "", at: "", by: "" },
-      ];
-    return sheet;
-  } catch {
-    return blankSheet;
-  }
-}
-function saveSheet(id: number, sheet: Sheet) {
-  try {
-    const all = JSON.parse(localStorage.getItem("iconHotelInvoices") || "{}");
-    all[id] = sheet;
-    localStorage.setItem("iconHotelInvoices", JSON.stringify(all));
-    return true;
-  } catch {
-    /* storage full or blocked: the invoice still prints */
-    return false;
-  }
-}
 
 const dollars = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -140,19 +94,42 @@ export function Invoice({ booking: b }: { booking: Booking }) {
     open,
     can,
     user,
-    record,
     methodNames,
     shiftNames,
+    profile: savedProfile,
+    saveProfile,
+    report,
   } = useHotel();
   const [payAmount, setPayAmount] = useState("");
   const [payMethod, setPayMethod] = useState("cash");
-  const editSheet = can("invoiceEdit");
+  // Charges and payments load from the server; editing waits for them.
+  const [ready, setReady] = useState(false);
+  const editSheet = can("invoiceEdit") && ready;
   const editHotel = can("hotelDetails");
   const ref = useRef<HTMLDialogElement>(null);
-  const [profile, setProfile] = useState(() =>
-    load("iconHotelProfile", blankProfile),
+  const [profile, setProfile] = useState<Profile>(() => ({
+    ...blankProfile,
+    ...savedProfile,
+  }));
+  const [sheet, setSheet] = useState<Sheet>(blankSheet);
+  // Typed changes save a moment after typing stops, and when closing.
+  const [profileDirty, setProfileDirty] = useState(false);
+  const [sheetDirty, setSheetDirty] = useState(false);
+  useAutosave(profile, profileDirty, saveProfile);
+  useAutosave(sheet, sheetDirty, (s) =>
+    api("PUT", `/api/invoices/${b.id}`, {
+      extras: s.extras,
+      discount: s.discount,
+    }).catch(report),
   );
-  const [sheet, setSheet] = useState(() => loadSheet(b.id));
+  useEffect(() => {
+    api<Sheet>("GET", `/api/invoices/${b.id}`)
+      .then((s) => {
+        setSheet(s);
+        setReady(true);
+      })
+      .catch(report);
+  }, []);
   const [editing, setEditing] = useState(false);
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -174,31 +151,24 @@ export function Invoice({ booking: b }: { booking: Booking }) {
   }, []);
 
   function updateProfile(key: keyof Profile, value: string) {
-    const next = { ...profile, [key]: value };
-    setProfile(next);
-    try {
-      localStorage.setItem("iconHotelProfile", JSON.stringify(next));
-    } catch {
-      /* ignore */
-    }
+    setProfile({ ...profile, [key]: value });
+    setProfileDirty(true);
   }
   function updateSheet(next: Sheet) {
     setSheet(next);
-    return saveSheet(b.id, next);
+    setSheetDirty(true);
   }
-  // Payments are only logged for the shift report once they are saved.
-  function updatePayments(next: Sheet) {
-    if (saveSheet(b.id, next)) {
-      setSheet(next);
+  // Payments are saved, and logged for the shift report, by the server.
+  // Only the payment list is replaced, so charges being typed are kept.
+  async function payments(request: () => Promise<Sheet>) {
+    try {
+      const saved = await request();
+      setSheet((s) => ({ ...s, payments: saved.payments }));
       return true;
+    } catch (e) {
+      report(e);
+      return false;
     }
-    alert(
-      t(
-        "រក្សាទុកការបង់ប្រាក់មិនបាន។ សូមពិនិត្យទំហំផ្ទុក។",
-        "Could not save the payment. Check browser storage.",
-      ),
-    );
-    return false;
   }
   function updateExtra(i: number, key: keyof Extra, value: string) {
     updateSheet({
@@ -261,47 +231,24 @@ export function Invoice({ booking: b }: { booking: Booking }) {
           minute: "2-digit",
         })
       : "";
-  function addPayment() {
+  async function addPayment() {
     const amount = cents(payAmount);
     if (!amount) return alert(t("សូមបញ្ចូលចំនួនទឹកប្រាក់", "Enter an amount"));
-    const now = new Date();
-    const payment: Payment = {
-      id: now.getTime(),
-      amount,
-      method: payMethod,
-      at: now.toISOString(),
-      by: user.name,
-      shift: shiftOf(now),
-    };
-    if (!updatePayments({ ...sheet, payments: [...sheet.payments, payment] }))
-      return;
-    record({
-      action: "payment",
-      booking: b.id,
-      guest: b.name,
-      room: roomNum,
-      amount,
-      method: payMethod,
-    });
-    setPayAmount("");
-  }
-  function removePayment(p: Payment) {
-    if (!confirm(t("លុបការបង់ប្រាក់នេះ?", "Remove this payment?"))) return;
     if (
-      !updatePayments({
-        ...sheet,
-        payments: sheet.payments.filter((x) => x.id !== p.id),
-      })
+      await payments(() =>
+        api("POST", `/api/invoices/${b.id}/payments`, {
+          amount,
+          method: payMethod,
+        }),
+      )
     )
-      return;
-    record({
-      action: "paymentRemoved",
-      booking: b.id,
-      guest: b.name,
-      room: roomNum,
-      amount: p.amount,
-      method: p.method,
-    });
+      setPayAmount("");
+  }
+  async function removePayment(p: Payment) {
+    if (!confirm(t("លុបការបង់ប្រាក់នេះ?", "Remove this payment?"))) return;
+    await payments(() =>
+      api("DELETE", `/api/invoices/${b.id}/payments/${p.id}`),
+    );
   }
 
   function print() {

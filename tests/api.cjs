@@ -1,0 +1,207 @@
+// Server rules: sign-in, roles, hidden rates, double bookings and concurrent
+// edits. Runs against BASE_URL with a fresh database (see tests/run.cjs).
+const assert = require("node:assert/strict");
+const BASE = process.env.BASE_URL || "http://127.0.0.1:8799";
+
+function client() {
+  let cookie = "";
+  return async function call(method, path, body) {
+    const res = await fetch(BASE + path, {
+      method,
+      headers: {
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const set = res.headers.get("set-cookie");
+    if (set) cookie = set.split(";")[0];
+    return { status: res.status, data: await res.json() };
+  };
+}
+const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+const plus = (n) =>
+  new Date(Date.parse(today) + n * 86400e3).toISOString().slice(0, 10);
+
+(async () => {
+  const admin = client();
+  const anon = client();
+
+  // Nothing is readable without signing in.
+  let r = await anon("GET", "/api/state");
+  assert.equal(r.status, 401);
+  assert.equal(r.data.setup, true);
+  r = await anon("POST", "/api/hotel", {});
+  assert.equal(r.status, 401);
+
+  // First run creates the admin and the 16 sample rooms.
+  r = await admin("POST", "/api/setup", { name: "Dara Admin", username: "Admin", password: "admin-pass-1" });
+  assert.equal(r.status, 200);
+  r = await anon("POST", "/api/setup", { name: "X", username: "x", password: "another-pass" });
+  assert.equal(r.data.problem, "setupDone");
+  let s = (await admin("GET", "/api/state")).data;
+  assert.equal(s.rooms.length, 16);
+  assert.equal(s.me.username, "admin");
+  assert.ok(!JSON.stringify(s).includes("hash"));
+
+  // Forms posted from another site are refused: only JSON is accepted.
+  const form = await fetch(BASE + "/api/login", { method: "POST", body: "username=admin" });
+  assert.equal(form.status, 415);
+
+  // Room 102 is $22: Second shows $18. Room 101 gets an explicit Second rate.
+  const room101 = s.rooms.find((x) => x.id === 101);
+  r = await admin("POST", "/api/hotel", { rooms: { put: [{ ...room101, rate: 45, secondRate: 40 }] } });
+  assert.equal(r.status, 200);
+  s = r.data;
+
+  // Staff accounts: Main-only reception, Second-only reception, accountant.
+  for (const [name, username, role, prices] of [
+    ["Sok Main", "main", "reception", "main"],
+    ["Sok Second", "second", "reception", "second"],
+    ["Vanna Books", "books", "accountant", "both"],
+  ]) {
+    r = await admin("POST", "/api/users", { name, username, role, prices, password: "staff-pass-1" });
+    assert.equal(r.status, 200, username);
+  }
+  r = await admin("POST", "/api/users", { name: "Dup", username: "MAIN", role: "reception", prices: "main", password: "staff-pass-1" });
+  assert.equal(r.data.problem, "usernameTaken");
+  r = await admin("POST", "/api/users", { name: "Short", username: "short", role: "reception", prices: "main", password: "short" });
+  assert.equal(r.status, 400);
+
+  const main = client();
+  const second = client();
+  const books = client();
+  for (const [c, u] of [[main, "main"], [second, "second"], [books, "books"]])
+    assert.equal((await c("POST", "/api/login", { username: u, password: "staff-pass-1" })).status, 200);
+
+  // Each account only receives the rate it may see.
+  const mainView = (await main("GET", "/api/state")).data;
+  const secondView = (await second("GET", "/api/state")).data;
+  const r101 = (v) => v.rooms.find((x) => x.id === 101);
+  const r102 = (v) => v.rooms.find((x) => x.id === 102);
+  assert.equal(r101(mainView).rate, 45);
+  assert.equal(r101(mainView).secondRate, null);
+  assert.equal(r101(secondView).rate, 40);
+  assert.equal(r101(secondView).secondRate, 40);
+  assert.equal(r102(secondView).rate, 18);
+  assert.ok(
+    secondView.rooms.every((x) => x.rate === x.secondRate),
+    "a Second-only account never receives a Main rate",
+  );
+  assert.equal(mainView.users[0].username, undefined, "staff do not see usernames");
+
+  // A Main-only receptionist books room 101: the server stores both rates
+  // from the room, whatever the browser sent.
+  const id = Date.now();
+  const booking = { id, room: 101, name: "Guest One", phone: "012", start: today, end: plus(2), state: 2, rate: 1, secondRate: 1 };
+  r = await main("POST", "/api/hotel", { bookings: { put: [booking] }, log: { action: "book", booking: id, guest: "Guest One", room: 101 } });
+  assert.equal(r.status, 200);
+  let full = (await admin("GET", "/api/state")).data.bookings.find((b) => b.id === id);
+  assert.equal(full.rate, 45);
+  assert.equal(full.secondRate, 40);
+  assert.equal(r.data.bookings.find((b) => b.id === id).secondRate, null);
+
+  // The same dates in the same room are refused, even from a stale screen.
+  r = await second("POST", "/api/hotel", { bookings: { put: [{ ...booking, id: id + 1, name: "Guest Two" }] } });
+  assert.equal(r.status, 409);
+  assert.equal(r.data.problem, "unavailable");
+  assert.ok(r.data.state, "a refusal returns the latest data");
+
+  // Two people edit the same booking: the second save is refused.
+  const seen = (await main("GET", "/api/state")).data.bookings.find((b) => b.id === id);
+  r = await main("POST", "/api/hotel", { bookings: { put: [{ ...seen, phone: "099" }] } });
+  assert.equal(r.status, 200);
+  r = await second("POST", "/api/hotel", { bookings: { put: [{ ...seen, phone: "011" }] } });
+  assert.equal(r.data.problem, "conflict");
+
+  // Check-in needs a ready room.
+  const cur = () => admin("GET", "/api/state").then((x) => x.data);
+  s = await cur();
+  r = await main("POST", "/api/hotel", { rooms: { put: [{ ...r101(s), state: 3 }] } });
+  assert.equal(r.status, 200);
+  s = await cur();
+  const b1 = s.bookings.find((b) => b.id === id);
+  r = await main("POST", "/api/hotel", { bookings: { put: [{ ...b1, state: 1 }] } });
+  assert.equal(r.data.problem, "notReady");
+  r = await main("POST", "/api/hotel", { rooms: { put: [{ ...r101(s), state: 0 }] } });
+  s = await cur();
+  r = await main("POST", "/api/hotel", { bookings: { put: [{ ...s.bookings.find((b) => b.id === id), state: 1 }] }, log: { action: "checkin", booking: id } });
+  assert.equal(r.status, 200);
+
+  // Reception may change a room's status but not its rate or number.
+  s = await cur();
+  r = await main("POST", "/api/hotel", { rooms: { put: [{ ...r102(s), rate: 1, num: 999, state: 4 }] } });
+  assert.equal(r.status, 200);
+  s = await cur();
+  assert.deepEqual([r102(s).rate, r102(s).num, r102(s).state], [22, 102, 4]);
+
+  // What each role may not do.
+  assert.equal((await main("POST", "/api/hotel", { rooms: { delete: [{ id: 102, version: r102(s).version }] } })).status, 403);
+  assert.equal((await books("POST", "/api/hotel", { bookings: { put: [{ ...booking, id: id + 5, room: 103 }] } })).status, 403);
+  assert.equal((await main("POST", "/api/users", { name: "Hack", username: "hack", role: "admin", prices: "both", password: "hack-pass-1" })).status, 403);
+  assert.equal((await main("POST", "/api/guests/clear")).status, 403);
+  assert.equal((await main("PUT", "/api/profile", { address: "x" })).status, 403);
+  assert.equal((await books("PUT", "/api/profile", { address: "Street 1", vat: "10" })).status, 200);
+  assert.equal((await main("POST", "/api/hotel", { log: { action: "payment", amount: 100 } })).status, 400);
+
+  // Check-out keeps both rates; a payment is logged for the shift report.
+  s = await cur();
+  const stay = s.bookings.find((b) => b.id === id);
+  r = await second("POST", "/api/hotel", {
+    bookings: { put: [{ ...stay, state: 5, checkout: today }] },
+    rooms: { put: [{ ...r101(s), state: 3 }] },
+    log: { action: "checkout", booking: id, amount: 8000 },
+  });
+  assert.equal(r.status, 200);
+  full = (await cur()).bookings.find((b) => b.id === id);
+  assert.deepEqual([full.state, full.rate, full.secondRate], [5, 45, 40]);
+  r = await books("POST", `/api/invoices/${id}/payments`, { amount: 9000, method: "khqr" });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.payments.length, 1);
+  assert.equal(r.data.payments[0].by, "Vanna Books");
+  r = await main("PUT", `/api/invoices/${id}`, { extras: [{ desc: "Laundry", qty: "1", price: "5" }], discount: "2" });
+  assert.equal(r.data.extras[0].desc, "Laundry");
+  const shift = await books("GET", `/api/log?booking=${id}`);
+  assert.deepEqual(
+    shift.data.events.map((e) => e.action),
+    ["book", "checkin", "checkout", "payment"],
+  );
+  assert.equal(shift.data.events[3].name, "Vanna Books");
+
+  // Clear and restore the guest list.
+  r = await admin("POST", "/api/guests/clear");
+  assert.equal(r.status, 200);
+  assert.equal(r.data.bookings.length, 0);
+  assert.equal(r.data.recovery[0].bookings.length, 1);
+  r = await admin("POST", "/api/guests/restore");
+  assert.equal(r.status, 200);
+  assert.equal(r.data.bookings[0].rate, 45);
+
+  // Account rules: the last admin stays; disabling signs a person out.
+  const adminId = (await cur()).me.id;
+  r = await admin("POST", "/api/users", { id: adminId, name: "Dara Admin", username: "admin", role: "reception", prices: "both" });
+  assert.equal(r.data.problem, "lastAdmin");
+  assert.equal((await admin("DELETE", "/api/users/" + adminId)).data.problem, "self");
+  const mainUser = (await cur()).users.find((u) => u.username === "main");
+  r = await admin("POST", "/api/users", { ...mainUser, active: false });
+  assert.equal(r.status, 200);
+  assert.equal((await main("GET", "/api/state")).status, 401);
+  assert.equal((await main("POST", "/api/login", { username: "main", password: "staff-pass-1" })).data.problem, "disabled");
+
+  // Five wrong passwords lock the account for 15 minutes.
+  const guess = client();
+  for (let i = 0; i < 5; i++)
+    assert.equal((await guess("POST", "/api/login", { username: "books", password: "wrong-" + i })).data.problem, "badLogin");
+  r = await guess("POST", "/api/login", { username: "books", password: "staff-pass-1" });
+  assert.equal(r.status, 429);
+  assert.equal(r.data.minutes, 15);
+
+  // Signing out ends the session on the server.
+  await admin("POST", "/api/logout");
+  assert.equal((await admin("GET", "/api/state")).status, 401);
+
+  console.log("API rules: sign-in, roles, hidden rates, bookings, conflicts, invoices, accounts passed");
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

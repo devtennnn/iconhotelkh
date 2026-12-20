@@ -1,0 +1,21 @@
+/* Error codes the app turns into a message in Khmer or English. */
+export type Problem =
+  | "signedOut"
+  | "forbidden"
+  | "invalid"
+  | "conflict"
+  | "unavailable"
+  | "notReady"
+  | "duplicateRoom"
+  | "roomInUse"
+  | "busy"
+  | "roomDeleted"
+  | "nothingToRestore"
+  | "lastAdmin"
+  | "self"
+  | "usernameTaken"
+  | "badLogin"
+  | "disabled"
+  | "locked"
+  | "setupDone"
+  | "notFound";

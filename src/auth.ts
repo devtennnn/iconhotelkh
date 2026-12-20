@@ -1,18 +1,15 @@
 import type { Page } from "./model";
 import type { Shift } from "./shifts";
 
-/* Staff accounts. Stored in this browser under "iconHotelUsers", apart from
-   the hotel records. Passwords are never stored: only a salted PBKDF2 hash.
-   This separates staff duties on a shared computer. It is not protection
-   against someone who can open the browser's developer tools. */
+/* Staff accounts. They live in the database; passwords are checked and
+   hashed on the server, so the browser never receives a password hash.
+   Shared by the app and the server (worker/), which enforces these rules. */
 export type Role = "admin" | "reception" | "accountant";
 export interface User {
   id: number;
   name: string;
-  username: string;
+  username?: string; // admins only: other staff see names, not usernames
   role: Role;
-  salt: string;
-  hash: string;
   active: boolean;
   shift?: Shift;
   prices?: Prices;
@@ -65,79 +62,5 @@ export const access: Record<Role, { pages: Page[]; actions: Action[] }> = {
   },
 };
 
-const USERS = "iconHotelUsers";
-const SESSION = "iconHotelSession";
-
-export function loadUsers(): User[] {
-  try {
-    const list = JSON.parse(localStorage.getItem(USERS) || "[]");
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-}
-export function storeUsers(users: User[]) {
-  localStorage.setItem(USERS, JSON.stringify(users));
-}
-/* The session lasts until the browser (or tab) is closed. */
-export const sessionUser = (users: User[]) => {
-  const id = Number(sessionStorage.getItem(SESSION));
-  return users.find((u) => u.id === id && u.active) ?? null;
-};
-export const startSession = (user: User) =>
-  sessionStorage.setItem(SESSION, String(user.id));
-export const endSession = () => sessionStorage.removeItem(SESSION);
-
-const hex = (bytes: ArrayBuffer | Uint8Array) =>
-  [...new Uint8Array(bytes)]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-export async function hashPassword(password: string, salt: string) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(password),
-    "PBKDF2",
-    false,
-    ["deriveBits"],
-  );
-  const bits = await crypto.subtle.deriveBits(
-    {
-      name: "PBKDF2",
-      hash: "SHA-256",
-      salt: new TextEncoder().encode(salt),
-      iterations: 210000,
-    },
-    key,
-    256,
-  );
-  return hex(bits);
-}
-export async function makeUser(
-  fields: {
-    name: string;
-    username: string;
-    role: Role;
-    password: string;
-    shift?: Shift;
-    prices?: Prices;
-  },
-  id = Date.now(),
-): Promise<User> {
-  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-  return {
-    id,
-    name: fields.name.trim(),
-    username: normalise(fields.username),
-    role: fields.role,
-    ...(fields.shift ? { shift: fields.shift } : {}),
-    ...(fields.prices ? { prices: fields.prices } : {}),
-    salt,
-    hash: await hashPassword(fields.password, salt),
-    active: true,
-  };
-}
-export async function verify(user: User, password: string) {
-  return (await hashPassword(password, user.salt)) === user.hash;
-}
 export const normalise = (username: string) => username.trim().toLowerCase();
 export const MIN_PASSWORD = 8;

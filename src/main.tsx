@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BedDouble,
@@ -12,32 +12,22 @@ import {
   UserCog,
   Clock,
 } from "lucide-react";
+import { type Page, type Hotel, locale, alternate, day } from "./model";
 import {
-  type Page,
-  type Hotel,
-  locale,
-  initialHotel,
-  alternate,
-  day,
-} from "./model";
-import { HotelContext, type Panel } from "./context";
+  HotelContext,
+  type Extra,
+  type Panel,
+  type UserInput,
+} from "./context";
 import { Dashboard } from "./Dashboard";
 import { Dialogs } from "./Dialogs";
 import { Reports, period } from "./Reports";
 import { Users as UsersPage, initials } from "./Users";
 import { Login } from "./Login";
 import { ShiftReport } from "./ShiftReport";
-import { appendLog, shiftHours, shiftOf, type LogInput } from "./shifts";
-import {
-  access,
-  endSession,
-  loadUsers,
-  sessionUser,
-  startSession,
-  storeUsers,
-  type User,
-  pricesOf,
-} from "./auth";
+import { shiftHours, shiftOf } from "./shifts";
+import { access, pricesOf } from "./auth";
+import { api, ApiError, message, type Profile, type State } from "./api";
 
 const navigation = {
   rooms: BedDouble,
@@ -50,26 +40,47 @@ const navigation = {
 };
 const pages = Object.keys(navigation) as Page[];
 
+/* Rooms and bookings that differ between two versions of the hotel, as
+   the server expects them: each with the version this screen last saw. */
+function changes(before: Hotel, after: Hotel) {
+  function diff<T extends { id: number; version?: number }>(a: T[], b: T[]) {
+    const old = new Map(a.map((x) => [x.id, x]));
+    const kept = new Set(b.map((x) => x.id));
+    return {
+      put: b
+        .filter((x) => JSON.stringify(old.get(x.id)) !== JSON.stringify(x))
+        .map((x) => ({ ...x, version: old.get(x.id)?.version })),
+      delete: a
+        .filter((x) => !kept.has(x.id))
+        .map((x) => ({ id: x.id, version: x.version })),
+    };
+  }
+  return {
+    rooms: diff(before.rooms, after.rooms),
+    bookings: diff(before.bookings, after.bookings),
+  };
+}
+
 function App({
-  initial,
-  stored,
-  user,
-  users,
-  saveUsers,
+  state,
+  stamp,
+  onState,
   logout,
 }: {
-  initial: Hotel;
-  stored: string | null;
-  user: User;
-  users: User[];
-  saveUsers: (users: User[]) => void;
-  logout: () => void;
+  state: State;
+  stamp: number;
+  onState: (next: State) => void;
+  logout: (expired?: boolean) => void;
 }) {
+  const { me: user, users, profile } = state;
+  const db: Hotel = {
+    rooms: state.rooms,
+    bookings: state.bookings,
+    recovery: state.recovery,
+  };
   const allowed = pages.filter((p) => access[user.role].pages.includes(p));
   const can = (action: (typeof access)["admin"]["actions"][number]) =>
     access[user.role].actions.includes(action);
-  const [db, setDb] = useState(initial);
-  const [saved, setSaved] = useState(stored);
   const [en, setEnglish] = useState(localStorage.lang === "en");
   const prices = pricesOf(user);
   const [chosen, setSecond] = useState(localStorage.hotelView === "second");
@@ -93,43 +104,83 @@ function App({
     setRevision((v) => v + 1);
     setPanel(null);
   }
-  function commit(next: Hotel, goHome = false) {
+  function report(e: unknown) {
+    if (e instanceof ApiError && e.status === 401) {
+      alert(message(e, t));
+      return logout(true);
+    }
+    // A refused change comes back with the latest data: show it.
+    if (e instanceof ApiError && e.data.state) {
+      onState(e.data.state);
+      if (e.problem === "conflict") setPanel(null);
+    }
+    alert(message(e, t));
+  }
+  // One save at a time, so a double click cannot save twice.
+  const saving = useRef(false);
+  async function send(request: () => Promise<State>) {
+    if (saving.current) return false;
+    saving.current = true;
     try {
-      if (localStorage.getItem("iconHotel") !== saved) {
-        alert(
-          t(
-            "ទិន្នន័យបានផ្លាស់ប្ដូរ។ សូមផ្ទុកទំព័រឡើងវិញ។",
-            "Hotel data changed in another tab. Reload before saving.",
-          ),
-        );
-        return false;
-      }
-      const data = JSON.stringify(next);
-      localStorage.setItem("iconHotel", data);
-      setSaved(data);
-      setDb(next);
+      onState(await request());
+      return true;
+    } catch (e) {
+      report(e);
+      return false;
+    } finally {
+      saving.current = false;
+    }
+  }
+  async function commit(next: Hotel, goHome = false, extra: Extra = {}) {
+    const ok = await send(() =>
+      api("POST", "/api/hotel", { ...changes(db, next), ...extra }),
+    );
+    if (ok) {
       setPanel(null);
       if (goHome) go(allowed[0]);
+    }
+    return ok;
+  }
+  async function guests(action: "clear" | "restore") {
+    const ok = await send(() => api("POST", "/api/guests/" + action));
+    if (ok) go(allowed[0]);
+    return ok;
+  }
+  const saveUser = (input: UserInput) =>
+    send(() => api("POST", "/api/users", input));
+  const removeUser = (id: number) =>
+    send(() => api("DELETE", "/api/users/" + id));
+  const latest = useRef(state);
+  latest.current = state;
+  async function saveProfile(next: Profile) {
+    try {
+      await api("PUT", "/api/profile", next);
+      onState({ ...latest.current, profile: next });
       return true;
-    } catch {
-      alert(
-        t(
-          "រក្សាទុកមិនបាន។ សូមពិនិត្យទំហំផ្ទុក។",
-          "Could not save changes. Check browser storage.",
-        ),
-      );
+    } catch (e) {
+      report(e);
       return false;
     }
   }
-  function record(event: LogInput) {
-    if (!appendLog(user, event))
-      alert(
-        t(
-          "មិនអាចកត់ត្រាសកម្មភាពបានទេ។ សូមពិនិត្យទំហំផ្ទុក។",
-          "Could not save the activity log. Check browser storage.",
-        ),
-      );
-  }
+  // Show other staff's changes: refresh while no window is open.
+  const idle = useRef(true);
+  idle.current = !panel;
+  useEffect(() => {
+    async function refresh() {
+      if (!idle.current || saving.current || document.hidden) return;
+      try {
+        onState(await api("GET", "/api/state"));
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) logout(true);
+      }
+    }
+    const timer = setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
   // Keep the current shift in the header up to date.
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -174,11 +225,17 @@ function App({
         price: (r) => (second ? alternate(r) : r.rate),
         open,
         commit,
-        record,
+        clearGuests: () => guests("clear"),
+        restoreGuests: () => guests("restore"),
         user,
         users,
         can,
-        saveUsers,
+        saveUser,
+        removeUser,
+        profile,
+        saveProfile,
+        report,
+        stamp,
       }}
     >
       <header>
@@ -253,7 +310,7 @@ function App({
                 className="ghost"
                 aria-label={t("ចេញពីប្រព័ន្ធ", "Log out")}
                 title={t("ចេញពីប្រព័ន្ធ", "Log out")}
-                onClick={logout}
+                onClick={() => logout()}
               >
                 <LogOut />
               </button>
@@ -295,75 +352,66 @@ function App({
   );
 }
 
-/* Shows the sign-in screen until a staff member is signed in. */
-function Root({ initial, stored }: { initial: Hotel; stored: string | null }) {
-  const [users, setUsers] = useState(loadUsers);
-  const [user, setUser] = useState(() => sessionUser(users));
-  function saveUsers(next: User[]) {
+/* Loads the hotel from the server, or shows the sign-in screen. */
+function Root() {
+  const [state, setState] = useState<State | null>(null);
+  const [stamp, setStamp] = useState(0);
+  // null while loading; then whether first-time setup is needed.
+  const [setup, setSetup] = useState<boolean | null>(null);
+  const [offline, setOffline] = useState(false);
+  function show(next: State) {
+    setState(next);
+    setStamp((n) => n + 1);
+  }
+  async function load() {
+    setOffline(false);
     try {
-      storeUsers(next);
-      setUsers(next);
-      // Sign out at once if the current account was disabled or removed.
-      const me = next.find((u) => u.id === user?.id && u.active);
-      if (!me) logout();
-      else setUser(me);
-    } catch {
-      alert("Could not save user accounts. Check browser storage.");
+      show(await api("GET", "/api/state"));
+      setSetup(false);
+    } catch (e) {
+      setState(null);
+      if (e instanceof ApiError && e.status === 401) setSetup(!!e.data.setup);
+      else setOffline(true);
     }
   }
-  function login(next: User) {
-    startSession(next);
-    setUser(next);
+  useEffect(() => {
+    load();
+  }, []);
+  async function logout(expired = false) {
+    if (!expired) await api("POST", "/api/logout").catch(() => {});
+    setState(null);
+    setSetup(false);
   }
-  function logout() {
-    endSession();
-    setUser(null);
-  }
-  if (!user)
+  if (offline)
     return (
-      <Login
-        users={users}
-        onLogin={login}
-        onCreate={(admin) => {
-          storeUsers([admin]);
-          setUsers([admin]);
-          login(admin);
-        }}
-      />
+      <div className="login">
+        <div className="loginCard">
+          <p>
+            មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។ សូមពិនិត្យ internet។
+            <br />
+            Cannot reach the server. Check the internet connection.
+          </p>
+          <button className="primary" onClick={load}>
+            ព្យាយាមម្ដងទៀត · Try again
+          </button>
+        </div>
+      </div>
     );
-  // The stored records are re-read at sign-in, so a new session sees the
-  // latest data saved by the previous user.
-  const latest = localStorage.getItem("iconHotel");
+  if (!state)
+    return setup === null ? (
+      <div className="login" aria-busy="true" />
+    ) : (
+      <Login setup={setup} onDone={load} />
+    );
   return (
     <App
-      key={user.id}
-      initial={
-        latest === stored || latest === null ? initial : JSON.parse(latest)
-      }
-      stored={latest}
-      user={user}
-      users={users}
-      saveUsers={saveUsers}
+      key={state.me.id}
+      state={state}
+      stamp={stamp}
+      onState={show}
       logout={logout}
     />
   );
 }
 
-const root = createRoot(document.getElementById("root")!);
-try {
-  const stored = localStorage.getItem("iconHotel");
-  const initial: Hotel = stored === null ? initialHotel() : JSON.parse(stored);
-  if (!Array.isArray(initial.rooms) || !Array.isArray(initial.bookings))
-    throw Error("Invalid hotel data");
-  root.render(<Root initial={initial} stored={stored} />);
-} catch {
-  root.render(
-    <main>
-      <h1>ICON Hotel</h1>
-      <p>មិនអាចបើកទិន្នន័យបានទេ។ ទិន្នន័យចាស់មិនបានផ្លាស់ប្ដូរទេ។</p>
-      <p>
-        Could not read hotel data. Existing records have been left untouched.
-      </p>
-    </main>,
-  );
-}
+createRoot(document.getElementById("root")!).render(<Root />);

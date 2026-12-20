@@ -7,8 +7,9 @@ import {
   type Booking,
   type Rates,
 } from "./model";
-import type { Action, User } from "./auth";
-import type { LogInput } from "./shifts";
+import type { Action, Prices, Role, User } from "./auth";
+import type { LogInput, Shift } from "./shifts";
+import type { Profile } from "./api";
 
 export type Panel =
   | { kind: "room"; room: Room }
@@ -27,12 +28,32 @@ type Session = ReturnType<typeof locale> & {
   bothPrices: boolean;
   price: (item: Rates) => number;
   open: (panel: Panel | null) => void;
-  commit: (db: Hotel, goHome?: boolean) => boolean;
-  record: (event: LogInput) => void;
+  /* Saves the changed rooms and bookings, with the log entry for the
+     change. Resolves false when the server refused it (already reported). */
+  commit: (db: Hotel, goHome?: boolean, extra?: Extra) => Promise<boolean>;
+  clearGuests: () => Promise<boolean>;
+  restoreGuests: () => Promise<boolean>;
   user: User;
   users: User[];
   can: (action: Action) => boolean;
-  saveUsers: (users: User[]) => void;
+  saveUser: (user: UserInput) => Promise<boolean>;
+  removeUser: (id: number) => Promise<boolean>;
+  profile: Partial<Profile>;
+  saveProfile: (profile: Profile) => Promise<boolean>;
+  /* Shows why a request failed (and signs out if the session ended). */
+  report: (error: unknown) => void;
+  stamp: number; // changes whenever newer data arrives
+};
+export type Extra = { log?: LogInput; remap?: [number, number] };
+export type UserInput = {
+  id?: number;
+  name: string;
+  username: string;
+  role: Role;
+  shift?: Shift;
+  prices: Prices;
+  active?: boolean;
+  password?: string;
 };
 export const HotelContext = createContext<Session | null>(null);
 export function useHotel() {

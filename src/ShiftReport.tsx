@@ -9,8 +9,8 @@ import {
 } from "lucide-react";
 import { useHotel } from "./context";
 import { day, roomInfo } from "./model";
+import { useLog } from "./api";
 import {
-  loadLog,
   shiftHours,
   shiftKey,
   shifts,
@@ -41,13 +41,14 @@ export function ShiftReport() {
     shiftNames,
     actionNames,
     methodNames,
+    stamp,
   } = useHotel();
   const current = shiftKey(new Date());
   const [when, setWhen] = useState(current.date);
   const [shift, setShift] = useState<Shift>(current.shift);
   const live = when === current.date && shift === current.shift;
 
-  const events = loadLog().filter((e) => e.date === when && e.shift === shift);
+  const events = useLog(`date=${when}&shift=${shift}`, stamp);
   const count = (action: LogEvent["action"]) =>
     events.filter((e) => e.action === action).length;
   const byMethod = new Map<string, number>();

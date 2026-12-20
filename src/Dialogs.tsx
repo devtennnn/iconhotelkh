@@ -13,11 +13,11 @@ import {
 } from "lucide-react";
 import { Badge, useHotel, type Panel } from "./context";
 import { Invoice } from "./Invoice";
-import { loadLog, shiftHours, shifts, type Shift } from "./shifts";
+import { shiftHours, shifts, type Shift } from "./shifts";
+import { useLog } from "./api";
 import { lastAdmin } from "./Users";
 import {
   MIN_PASSWORD,
-  makeUser,
   normalise,
   roles,
   defaultPrices,
@@ -37,7 +37,6 @@ import {
   conflicts,
   findRoom,
   nights,
-  clearList,
   type Room,
   type Booking,
 } from "./model";
@@ -56,6 +55,7 @@ function Dialog({
 }) {
   const { open, t } = useHotel();
   const ref = useRef<HTMLDialogElement>(null);
+  const [busy, setBusy] = useState(false);
   useLayoutEffect(() => {
     const el = ref.current!;
     el.showModal();
@@ -82,12 +82,13 @@ function Dialog({
           const data = new FormData(e.currentTarget);
           const fields: Fields = {};
           for (const [key, value] of data) fields[key] = String(value);
-          save?.(fields);
+          setBusy(true);
+          Promise.resolve(save?.(fields)).finally(() => setBusy(false));
         }}
       >
         {children}
         {save && (
-          <button className="primary" type="submit">
+          <button className="primary" type="submit" disabled={busy}>
             {t("រក្សាទុក", "Save")}
           </button>
         )}
@@ -97,7 +98,7 @@ function Dialog({
 }
 
 function RoomDetail({ room }: { room: Room }) {
-  const { db, t, labels, date, price, open, commit, can, record } = useHotel();
+  const { db, t, labels, date, price, open, commit, can } = useHotel();
   const { active, status } = roomInfo(db, room);
   return (
     <Dialog
@@ -172,10 +173,11 @@ function RoomDetail({ room }: { room: Room }) {
                 type="button"
                 key={s}
                 className={"state s" + s}
-                onClick={() => {
-                  if (commit(changeState(db, room.id, s)))
-                    record({ action: "room", room: room.num, state: s });
-                }}
+                onClick={() =>
+                  commit(changeState(db, room.id, s), false, {
+                    log: { action: "room", room: room.num, state: s },
+                  })
+                }
               >
                 {s ? labels[s] : t("បន្ទប់រួចរាល់", "Mark ready")}
               </button>
@@ -195,9 +197,13 @@ function RoomDetail({ room }: { room: Room }) {
   );
 }
 function RoomEditor({ room }: { room?: Room }) {
-  const { db, t, commit } = useHotel();
+  const { db, t, commit, bothPrices, second } = useHotel();
   const [main, setMain] = useState(String(room?.rate ?? 22));
-  function save(d: Fields) {
+  // An account limited to one rate edits only that rate; the server keeps
+  // the other one as it is.
+  const showMain = bothPrices || !second;
+  const showSecond = bothPrices || second;
+  async function save(d: Fields) {
     if (db.rooms.some((r) => r.id !== room?.id && r.num === +d.num))
       return alert(t("លេខបន្ទប់ស្ទួន", "Duplicate room number"));
     const updated: Room = {
@@ -207,10 +213,17 @@ function RoomEditor({ room }: { room?: Room }) {
       num: +d.num,
       floor: +d.floor,
       type: d.type,
-      rate: +d.rate,
-      secondRate: d.secondRate === "" ? null : +d.secondRate,
+      rate: showMain ? +d.rate : (room?.rate ?? +d.secondRate),
+      secondRate: !showSecond
+        ? (room?.secondRate ?? null)
+        : d.secondRate === ""
+          ? null
+          : +d.secondRate,
     };
-    commit(saveRoom(db, updated, room?.id));
+    await commit(saveRoom(db, updated, room?.id), false, {
+      remap:
+        room && room.id !== updated.id ? [room.id, updated.id] : undefined,
+    });
   }
   function remove() {
     if (!room || !confirm(t("លុបបន្ទប់នេះ?", "Delete this room?"))) return;
@@ -250,36 +263,43 @@ function RoomEditor({ room }: { room?: Room }) {
         <input name="type" required defaultValue={room?.type} />
       </label>
       <div className="flex">
-        <label>
-          {t("ចម្បង", "Main")} ($)
-          <input
-            type="number"
-            name="rate"
-            required
-            min="0"
-            step=".01"
-            value={main}
-            onChange={(e) => setMain(e.target.value)}
-          />
-        </label>
-        <label>
-          {t("ទីពីរ", "Second")} ($)
-          <input
-            type="number"
-            name="secondRate"
-            min="0"
-            step=".01"
-            defaultValue={room?.secondRate ?? ""}
-            placeholder={String(alternate({ rate: +main }))}
-          />
-        </label>
-      </div>
-      <small className="hint">
-        {t(
-          "ទុកទទេដើម្បីប្រើតម្លៃចម្បង លើកលែងតែ $22 បង្ហាញជា $18។",
-          "Leave Second blank to match Main, except $22 becomes $18.",
+        {showMain && (
+          <label>
+            {t("ចម្បង", "Main")} ($)
+            <input
+              type="number"
+              name="rate"
+              required
+              min="0"
+              step=".01"
+              value={main}
+              onChange={(e) => setMain(e.target.value)}
+            />
+          </label>
         )}
-      </small>
+        {showSecond && (
+          <label>
+            {t("ទីពីរ", "Second")} ($)
+            <input
+              type="number"
+              name="secondRate"
+              min="0"
+              step=".01"
+              required={!showMain}
+              defaultValue={room?.secondRate ?? ""}
+              placeholder={showMain ? String(alternate({ rate: +main })) : ""}
+            />
+          </label>
+        )}
+      </div>
+      {showMain && showSecond && (
+        <small className="hint">
+          {t(
+            "ទុកទទេដើម្បីប្រើតម្លៃចម្បង លើកលែងតែ $22 បង្ហាញជា $18។",
+            "Leave Second blank to match Main, except $22 becomes $18.",
+          )}
+        </small>
+      )}
       {room && !roomInfo(db, room).current && (
         <button type="button" className="danger" onClick={remove}>
           {t("លុបបន្ទប់", "Delete room")}
@@ -289,7 +309,7 @@ function RoomEditor({ room }: { room?: Room }) {
   );
 }
 function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
-  const { db, t, price, labels, tabs, commit, record } = useHotel();
+  const { db, t, price, labels, tabs, commit } = useHotel();
   // Any room can be reserved for later dates, including one being cleaned or
   // repaired. Checking in still needs a ready room (checked on save).
   const rooms = db.rooms;
@@ -298,7 +318,7 @@ function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
     room?.id ??
     rooms.find((r) => !r.state && !roomInfo(db, r).current)?.id ??
     rooms[0]?.id;
-  function save(d: Fields) {
+  async function save(d: Fields) {
     const target = findRoom(db, +d.room);
     if (!target) return;
     const state = d.state === "1" ? 1 : 2;
@@ -343,17 +363,18 @@ function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
     const bookings = booking
       ? db.bookings.map((b) => (b.id === booking.id ? updated : b))
       : [...db.bookings, updated];
-    if (!commit({ ...db, bookings })) return;
-    record({
-      action:
-        state === 1 && booking?.state !== 1
-          ? "checkin"
-          : booking
-            ? "edit"
-            : "book",
-      booking: updated.id,
-      guest: updated.name,
-      room: target.num,
+    await commit({ ...db, bookings }, false, {
+      log: {
+        action:
+          state === 1 && booking?.state !== 1
+            ? "checkin"
+            : booking
+              ? "edit"
+              : "book",
+        booking: updated.id,
+        guest: updated.name,
+        room: target.num,
+      },
     });
   }
   return (
@@ -418,15 +439,15 @@ function BookingDetail({ booking: b }: { booking: Booking }) {
     open,
     commit,
     can,
-    record,
     actionNames,
     shiftNames,
+    stamp,
   } = useHotel();
   const room = findRoom(db, b.room);
-  const history = loadLog().filter((e) => e.booking === b.id);
+  const history = useLog("booking=" + b.id, stamp);
   const rate = price(live(b) && room ? room : b);
   const n = nights(b);
-  function finish(state: 5 | 6) {
+  async function finish(state: 5 | 6) {
     if (
       !confirm(
         state === 5
@@ -443,23 +464,25 @@ function BookingDetail({ booking: b }: { booking: Booking }) {
     };
     if (state === 5) final.checkout = day();
     const next = state === 5 ? changeState(db, b.room, 3) : db;
-    if (
-      !commit({
+    await commit(
+      {
         ...next,
         bookings: db.bookings.map((item) => (item.id === b.id ? final : item)),
-      })
-    )
-      return;
-    record({
-      action: state === 5 ? "checkout" : "cancel",
-      booking: b.id,
-      guest: b.name,
-      room: room?.num ?? b.num,
-      amount:
-        state === 5
-          ? Math.round(price(final) * 100) * nights(final)
-          : undefined,
-    });
+      },
+      false,
+      {
+        log: {
+          action: state === 5 ? "checkout" : "cancel",
+          booking: b.id,
+          guest: b.name,
+          room: room?.num ?? b.num,
+          amount:
+            state === 5
+              ? Math.round(price(final) * 100) * nights(final)
+              : undefined,
+        },
+      },
+    );
   }
   return (
     <Dialog title={b.name} note={<Badge state={b.state} />}>
@@ -551,7 +574,7 @@ function BookingDetail({ booking: b }: { booking: Booking }) {
   );
 }
 function UserEditor({ user }: { user?: User }) {
-  const { t, roleNames, shiftNames, users, saveUsers, open } = useHotel();
+  const { t, roleNames, shiftNames, users, saveUser, open } = useHotel();
   const locked = !!user && lastAdmin(users, user);
   const [prices, setPrices] = useState<Prices>(() =>
     user ? pricesOf(user) : defaultPrices("reception"),
@@ -581,33 +604,17 @@ function UserEditor({ user }: { user?: User }) {
     const role = (locked ? "admin" : d.role) as Role;
     const shift = (d.shift || undefined) as Shift | undefined;
     const choice = d.prices as Prices;
-    const next: User = d.password
-      ? {
-          ...(await makeUser(
-            {
-              name: d.name,
-              username,
-              role,
-              password: d.password,
-              shift,
-              prices: choice,
-            },
-            user?.id,
-          )),
-          active: user?.active ?? true,
-        }
-      : {
-          ...user!,
-          name: d.name.trim(),
-          username,
-          role,
-          shift,
-          prices: choice,
-        };
-    saveUsers(
-      user ? users.map((u) => (u.id === user.id ? next : u)) : [...users, next],
-    );
-    open(null);
+    const saved = await saveUser({
+      id: user?.id,
+      name: d.name.trim(),
+      username,
+      role,
+      shift,
+      prices: choice,
+      active: user?.active ?? true,
+      password: d.password || undefined,
+    });
+    if (saved) open(null);
   }
   return (
     <Dialog
@@ -702,7 +709,7 @@ function UserEditor({ user }: { user?: User }) {
 }
 
 export function Dialogs({ panel }: { panel: Panel }) {
-  const { t, db, commit } = useHotel();
+  const { t, clearGuests } = useHotel();
   switch (panel.kind) {
     case "room":
       return <RoomDetail room={panel.room} />;
@@ -728,7 +735,7 @@ export function Dialogs({ panel }: { panel: Panel }) {
           <button
             type="button"
             className="primary"
-            onClick={() => commit(clearList(db), true)}
+            onClick={clearGuests}
           >
             {t("បញ្ជាក់", "Confirm")}
           </button>

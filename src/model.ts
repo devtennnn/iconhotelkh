@@ -7,6 +7,7 @@ export interface Room extends Rates {
   floor: number;
   type: string;
   state: 0 | 3 | 4;
+  version?: number; // set by the server; used to detect concurrent edits
 }
 export interface Booking extends Rates {
   id: number;
@@ -18,8 +19,9 @@ export interface Booking extends Rates {
   end: string;
   checkout?: string;
   state: 1 | 2 | 5 | 6;
+  version?: number;
 }
-type Snapshot = { rooms: Room[]; bookings: Booking[] };
+export type Snapshot = { rooms: Room[]; bookings: Booking[] };
 export interface Hotel extends Snapshot {
   recovery?: Snapshot[];
 }

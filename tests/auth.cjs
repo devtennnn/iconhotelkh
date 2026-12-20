@@ -1,13 +1,12 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
-const { pathToFileURL } = require("node:url");
-const path = require("node:path");
 
 // Staff accounts: first-run admin setup, sign-in, role access, account rules.
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
-    const p = await browser.newPage();
+    // The hotel's shifts follow Cambodia time.
+    const p = await browser.newPage({ timezoneId: "Asia/Phnom_Penh" });
     p.setDefaultTimeout(4000);
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
@@ -15,13 +14,13 @@ const path = require("node:path");
     await p.addInitScript(() => {
       if (!localStorage.lang) localStorage.lang = "en";
     });
-    await p.goto(
-      pathToFileURL(path.resolve(process.env.ENTRY || "public/index.html")).href,
-    );
+    await p.goto(process.env.BASE_URL || "http://127.0.0.1:8799");
     const click = (t) => p.getByText(t, { exact: true }).first().click();
     const nav = () => p.locator("nav button").allInnerTexts();
     const users = () =>
-      p.evaluate(() => JSON.parse(localStorage.iconHotelUsers || "[]"));
+      p.evaluate(() =>
+        fetch("/api/state").then((r) => r.json()).then((d) => d.users),
+      );
     async function login(username, password) {
       await p.fill(".loginCard [name=username]", username);
       await p.fill(".loginCard [name=password]", password);
@@ -49,7 +48,9 @@ const path = require("node:path");
     ]);
 
     // Admin adds a receptionist and an accountant.
-    const hour = new Date().getHours();
+    const local = new Date(Date.now() + 7 * 3600e3);
+    const hour = local.getUTCHours();
+    const today = local.toISOString().slice(0, 10);
     const shiftNow = hour < 8 ? "night" : hour < 16 ? "morning" : "afternoon";
     const shiftLabel = { morning: "Morning", afternoon: "Afternoon", night: "Night" }[shiftNow];
     async function addUser(name, username, role, password, shift = "") {
@@ -69,7 +70,7 @@ const path = require("node:path");
     assert.equal((await users()).length, 3);
     assert.equal((await users())[1].shift, shiftNow);
     // Prices shown follow the role: reception Main only, accountant both.
-    assert.deepEqual((await users()).map((u) => u.prices), [undefined, "main", "both"]);
+    assert.deepEqual((await users()).map((u) => u.prices), ["both", "main", "both"]);
     const card = () => p.locator(".room", { hasText: "102" }).first().innerText();
     await click("Rooms");
     await click("Main");
@@ -105,8 +106,12 @@ const path = require("node:path");
     await p.fill("[name=name]", "Walk In");
     await p.selectOption("[name=state]", "1"); // check in now
     await click("Save");
+    await p.locator("dialog[open]").waitFor({ state: "detached" });
     // The check-in is logged with the staff member and shift.
-    const log = await p.evaluate(() => JSON.parse(localStorage.iconHotelLog));
+    const log = await p.evaluate(
+      (q) => fetch("/api/log?" + q).then((r) => r.json()).then((d) => d.events),
+      `date=${today}&shift=${shiftNow}`,
+    );
     assert.equal(log.length, 1);
     assert.equal(log[0].action, "checkin");
     assert.equal(log[0].name, "Sophea Front");
@@ -124,10 +129,11 @@ const path = require("node:path");
     await p.keyboard.press("Escape");
     // The handover report for the current shift adds it all up.
     await click("Shifts");
+    // The log loads from the server.
+    await p.locator(".shiftReport tbody tr", { hasText: "Payment" }).waitFor();
     const stats = await p.locator(".shiftStats").innerText();
     assert.match(stats, /Check-ins\s*1/);
     assert.match(stats, /\$20\.00/);
-    await p.locator(".shiftReport tbody tr", { hasText: "Payment" }).waitFor();
     await click("Guests");
     assert.equal(await p.getByText("Clear guest list").count(), 0);
     await logout();

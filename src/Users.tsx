@@ -26,18 +26,25 @@ export function Users() {
     shiftNames,
     users,
     user: me,
-    saveUsers,
+    saveUser,
+    removeUser,
     open,
   } = useHotel();
   function toggle(u: User) {
-    saveUsers(
-      users.map((x) => (x.id === u.id ? { ...x, active: !x.active } : x)),
-    );
+    saveUser({
+      id: u.id,
+      name: u.name,
+      username: u.username ?? "",
+      role: u.role,
+      shift: u.shift,
+      prices: pricesOf(u),
+      active: !u.active,
+    });
   }
   function remove(u: User) {
     if (!confirm(t(`លុបគណនី ${u.name}?`, `Delete the account for ${u.name}?`)))
       return;
-    saveUsers(users.filter((x) => x.id !== u.id));
+    removeUser(u.id);
   }
   const pageNames = (u: User) =>
     access[u.role].pages.map((p) => tabs[p]).join(" · ");

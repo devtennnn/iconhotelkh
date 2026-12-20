@@ -1,4 +1,4 @@
-import type { Role, User } from "./auth";
+import type { Role } from "./auth";
 
 /* The hotel's three 8-hour shifts. A shift belongs to the calendar date it
    starts on; the night shift starts at midnight. */
@@ -25,8 +25,8 @@ export const shiftKey = (time: Date) => ({
   shift: shiftOf(time),
 });
 
-/* Activity log: who did what, when and on which shift. Stored apart from the
-   hotel records under "iconHotelLog" and only ever appended to. */
+/* Activity log: who did what, when and on which shift. The server writes
+   each entry together with the change it describes; it is never edited. */
 export type LogAction =
   | "book"
   | "checkin"
@@ -56,32 +56,3 @@ export type LogInput = Omit<
   LogEvent,
   "id" | "at" | "date" | "shift" | "user" | "name" | "role"
 >;
-
-const LOG = "iconHotelLog";
-export function loadLog(): LogEvent[] {
-  try {
-    const list = JSON.parse(localStorage.getItem(LOG) || "[]");
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-}
-export function appendLog(user: User, input: LogInput): LogEvent | null {
-  const now = new Date();
-  const event: LogEvent = {
-    ...input,
-    id: now.getTime() + Math.random(),
-    at: now.toISOString(),
-    ...shiftKey(now),
-    user: user.id,
-    name: user.name,
-    role: user.role,
-  };
-  try {
-    // Re-read first so entries written by another open tab are kept.
-    localStorage.setItem(LOG, JSON.stringify([...loadLog(), event]));
-    return event;
-  } catch {
-    return null;
-  }
-}

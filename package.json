@@ -5,19 +5,23 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "wrangler": "^4.176.0"
   },
   "name": "icon-hotel",
   "version": "1.0.0",
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "build": "npm run typecheck && esbuild src/main.tsx --bundle --minify --target=es2022 --format=iife --outfile=public/js/hotel.bundle.js",
-    "test": "node tests/test.cjs && node tests/compatibility.cjs && node tests/auth.cjs",
+    "test": "node tests/run.cjs",
+    "start": "wrangler dev",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
     "dev": "esbuild src/main.tsx --bundle --sourcemap --format=iife --outfile=public/js/hotel.bundle.js --watch"
   },
   "private": true

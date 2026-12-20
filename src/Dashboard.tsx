@@ -15,7 +15,6 @@ import {
 import {
   findRoom,
   roomInfo,
-  restoreList,
   live,
   type Room,
   type Booking,
@@ -111,7 +110,7 @@ function BookingRow({ booking: b }: { booking: Booking }) {
 }
 
 function ListActions() {
-  const { db, t, page, commit, open, can } = useHotel();
+  const { db, t, page, commit, open, can, restoreGuests } = useHotel();
   const busy = db.bookings.length > 0 || db.rooms.some((r) => r.state);
   const snapshot = db.recovery?.at(-1);
   function restore() {
@@ -125,7 +124,7 @@ function ListActions() {
       );
     if (snapshot.bookings.some((b) => live(b) && !findRoom(db, b.room)))
       return alert(t("បន្ទប់ត្រូវបានលុប", "A required room has been deleted."));
-    commit(restoreList(db, snapshot), true);
+    restoreGuests();
   }
   function removeSamples() {
     if (
