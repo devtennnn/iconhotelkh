@@ -2957,3 +2957,128 @@ button.link svg {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Computer: top bar at the foot of the side menu ---------- */
+/* The date, shift, account, language and Main/Second sit at the bottom of
+   the dark side menu instead of a bar across the top. Phones and tablets
+   keep their top bar. */
+@media (min-width: 901px) {
+  header {
+    position: fixed;
+    top: auto;
+    left: 0;
+    bottom: 0;
+    width: var(--rail);
+    background: none;
+    border: 0;
+  }
+  header section {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    height: auto;
+    padding: 16px 16px 18px;
+  }
+  /* An opaque panel over the bottom of the menu, under the footer. */
+  header section::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-top: 1px solid #ffffff17;
+    background: #0d2038;
+  }
+  .crumb,
+  .controls {
+    position: relative;
+    z-index: 2;
+  }
+  .crumb {
+    flex-wrap: wrap;
+    gap: 8px;
+    color: #d6deea;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .crumb svg {
+    color: #8fa1b8;
+  }
+  .crumb .shiftChip {
+    margin-left: 0;
+  }
+  .onDuty {
+    display: block;
+    flex-basis: 100%;
+    max-width: none;
+    color: #8fa1b8;
+    font-size: 12.5px;
+    white-space: normal;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+  .account {
+    grid-column: 1 / -1;
+    order: -1;
+    padding: 0;
+    border: 0;
+  }
+  .account > span {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+  .account b {
+    max-width: none;
+    color: white;
+  }
+  .account small {
+    color: #8fa1b8;
+  }
+  .account .ghost {
+    border-color: #ffffff24;
+    background: transparent;
+    color: #b9c5d4;
+  }
+  .account .ghost:hover {
+    background: #ffffff14;
+    color: white;
+  }
+  .lang {
+    border: 1px solid #ffffff24;
+    color: #d6deea;
+  }
+  .lang:hover {
+    border-color: #ffffff24;
+    background: #ffffff14;
+    color: white;
+  }
+  .pricing {
+    display: flex;
+    background: #ffffff14;
+  }
+  .pricing button {
+    flex: 1;
+    min-width: 0;
+    color: #b9c5d4;
+  }
+  .pricing button:hover {
+    color: white;
+    background: #ffffff14;
+  }
+  .pricing .active,
+  .pricing .active:hover {
+    background: var(--gold);
+    color: var(--ink);
+  }
+  /* The menu scrolls above the footer; the building drawing makes room. */
+  .facade {
+    display: none;
+  }
+  .rail {
+    padding-bottom: 240px;
+  }
+}
