@@ -15,7 +15,7 @@ The first time the app opens with an empty database, it asks you to create the a
 | Role | Pages | Can do |
 | --- | --- | --- |
 | Admin | Everything | All actions, rooms and settings, staff accounts |
-| Reception | Rooms, Bookings, Guests | New bookings, check-in and check-out, room status, invoices |
+| Reception | Rooms, Dashboard, Bookings, Guests, Shifts | New bookings, check-in and check-out, room status, invoices |
 | Accountant | Dashboard, Bookings, Guests, Shifts, Reports | Reports and CSV, invoice payments and hotel invoice details. Bookings are view-only |
 
 Accounts are stored in the database. The server checks passwords, which are kept only as salted PBKDF2 hashes, and checks the role on every request, so the rules hold even for someone using the browser's developer tools. After five wrong passwords an account is locked for 15 minutes. A sign-in ends when the browser is closed, after about 12 hours without use, or when an admin disables the account or changes its password. At least one active admin is always kept, and admins cannot disable or delete their own account.
@@ -24,7 +24,7 @@ Each account also has **Prices shown**: Main only, Second only, or Main and Seco
 
 ## Dashboard
 
-Admin and Accountant accounts open on the **Dashboard**:
+Admin and Accountant accounts open on the **Dashboard**. Reception starts on Rooms and can also open the Dashboard, without the revenue figures (like the Reports page, which Reception cannot open). The Dashboard shows:
 - **Today:** occupancy and arrivals.
 - **This month so far:** room nights and room revenue, each compared with the same days of last month.
 - **Rooms taken each night:** a chart for the whole month. Nights still to come count current guests and reservations.

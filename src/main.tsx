@@ -82,6 +82,7 @@ function App({
     recovery: state.recovery,
   };
   const allowed = pages.filter((p) => access[user.role].pages.includes(p));
+  const home = access[user.role].pages[0];
   const can = (action: (typeof access)["admin"]["actions"][number]) =>
     access[user.role].actions.includes(action);
   const [en, setEnglish] = useState(localStorage.lang === "en");
@@ -89,9 +90,9 @@ function App({
   const [chosen, setSecond] = useState(localStorage.hotelView === "second");
   // Accounts limited to one rate never see the other one or the switch.
   const second = prices === "both" ? chosen : prices === "second";
-  const [chosenPage, setPage] = useState<Page>(allowed[0]);
+  const [chosenPage, setPage] = useState<Page>(home);
   // If this account's role changes, leave pages the new role cannot use.
-  const page = allowed.includes(chosenPage) ? chosenPage : allowed[0];
+  const page = allowed.includes(chosenPage) ? chosenPage : home;
   const [panel, setPanel] = useState<Panel | null>(null);
   const [range, setRange] = useState(() => period(false));
   const [list, setList] = useState(false);
@@ -140,13 +141,13 @@ function App({
     );
     if (ok) {
       setPanel(null);
-      if (goHome) go(allowed[0]);
+      if (goHome) go(home);
     }
     return ok;
   }
   async function guests(action: "clear" | "restore") {
     const ok = await send(() => api("POST", "/api/guests/" + action));
-    if (ok) go(allowed[0]);
+    if (ok) go(home);
     return ok;
   }
   const saveUser = (input: UserInput) =>

@@ -11,12 +11,14 @@ import {
 import { Badge, useHotel } from "./context";
 import { day, findRoom, nights, roomInfo, type Booking } from "./model";
 import { initials } from "./Users";
+import { access } from "./auth";
 
-/* Dashboard for admin and accountant: today's occupancy, this month so far
+/* Dashboard: today's occupancy, this month so far
    compared with the same days last month, nightly occupancy for the month,
    recent bookings, and rooms and revenue by room type. Every figure comes
    from the same records as the Rooms and Reports pages, and revenue follows
-   the rate this account sees (Main or Second). */
+   the rate this account sees (Main or Second). Revenue is shown only to
+   roles that may open the Reports page (admin and accountant). */
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (d: Date) =>
@@ -38,8 +40,9 @@ const usd = (cents: number) => money.format(cents / 100);
 const STATUS_ORDER = [0, 1, 3, 2, 4];
 
 export function Overview() {
-  const { db, t, labels, date, price, open, go, mode, bothPrices } =
+  const { db, t, labels, date, price, open, go, mode, bothPrices, user } =
     useHotel();
+  const finance = access[user.role].pages.includes("reports");
   const [tip, setTip] = useState<number | null>(null);
   const today = day();
   const tomorrow = addDays(today, 1);
@@ -89,7 +92,10 @@ export function Overview() {
   const revenueNow = revenueOf(monthStays);
   const revenueBefore = revenueOf(stays(lastStart, lastSameDay));
 
-  const info = db.rooms.map((room) => ({ room, status: roomInfo(db, room).status }));
+  const info = db.rooms.map((room) => ({
+    room,
+    status: roomInfo(db, room).status,
+  }));
   const occupied = info.filter((r) => r.status === 1).length;
   const occupancy = total ? Math.round((100 * occupied) / total) : 0;
   const arrivals = db.bookings.filter(
@@ -140,7 +146,7 @@ export function Overview() {
       value: String(nightsNow),
       trend: <Trend now={nightsNow} before={nightsBefore} />,
     },
-    {
+    finance && {
       icon: Wallet,
       label:
         t("ចំណូលបន្ទប់ខែនេះ", "Room revenue this month") +
@@ -148,7 +154,7 @@ export function Overview() {
       value: usd(revenueNow),
       trend: <Trend now={revenueNow} before={revenueBefore} />,
     },
-  ];
+  ].filter((k) => !!k);
 
   // Nightly occupancy for every night of this month.
   const month = Array.from({ length: daysInMonth }, (_, i) => {
@@ -194,7 +200,10 @@ export function Overview() {
       </div>
 
       <div className="dash">
-        <div className="kpis">
+        <div
+          className="kpis"
+          style={{ "--n": kpis.length } as React.CSSProperties}
+        >
           {kpis.map(({ icon: Icon, label, value, sub, meter, trend }) => (
             <div className="card kpi" key={label}>
               <div className="kpiHead">
@@ -276,7 +285,9 @@ export function Overview() {
             </div>
           </div>
           <table className="srOnly">
-            <caption>{t("បន្ទប់មានភ្ញៀវក្នុងមួយយប់", "Rooms taken each night")}</caption>
+            <caption>
+              {t("បន្ទប់មានភ្ញៀវក្នុងមួយយប់", "Rooms taken each night")}
+            </caption>
             <thead>
               <tr>
                 <th>{t("យប់", "Night")}</th>
@@ -311,7 +322,9 @@ export function Overview() {
                 const room = findRoom(db, b.room);
                 return (
                   <li key={b.id}>
-                    <button onClick={() => open({ kind: "detail", booking: b })}>
+                    <button
+                      onClick={() => open({ kind: "detail", booking: b })}
+                    >
                       <i className={"avatar s" + b.state} aria-hidden="true">
                         {initials(b.name)}
                       </i>
@@ -333,11 +346,13 @@ export function Overview() {
               })}
             </ul>
           ) : (
-            <p className="muted empty">{t("មិនទាន់មានការកក់", "No bookings yet")}</p>
+            <p className="muted empty">
+              {t("មិនទាន់មានការកក់", "No bookings yet")}
+            </p>
           )}
         </section>
 
-        <section className="card">
+        <section className={"card" + (finance ? "" : " half")}>
           <div className="cardHead">
             <h2>{t("ស្ថានភាពបន្ទប់ឥឡូវ", "Room status now")}</h2>
             <small className="muted">
@@ -365,10 +380,12 @@ export function Overview() {
           </ul>
         </section>
 
-        <section className="card">
+        <section className={"card" + (finance ? "" : " half")}>
           <div className="cardHead">
             <h2>{t("បន្ទប់តាមប្រភេទ", "Rooms by type")}</h2>
-            <small className="muted">{t("មានភ្ញៀវ / សរុប", "occupied / total")}</small>
+            <small className="muted">
+              {t("មានភ្ញៀវ / សរុប", "occupied / total")}
+            </small>
           </div>
           <ul className="meters">
             {types.map(({ type, total: all, taken: n }) => (
@@ -385,35 +402,37 @@ export function Overview() {
           </ul>
         </section>
 
-        <section className="card">
-          <div className="cardHead">
-            <h2>
-              {t("ចំណូលតាមប្រភេទបន្ទប់", "Revenue by room type")}
-              {bothPrices && <small className="muted"> · {mode}</small>}
-            </h2>
-            <small className="muted">{t("ខែនេះ", "this month")}</small>
-          </div>
-          {revenueByType.length ? (
-            <ul className="meters ranked">
-              {revenueByType.map(([type, cents]) => (
-                <li key={type}>
-                  <span>{type}</span>
-                  <b>{usd(cents)}</b>
-                  <span className="meter" aria-hidden="true">
-                    <i style={{ width: (100 * cents) / topRevenue + "%" }} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted empty">
-              {t(
-                "មិនទាន់មានភ្ញៀវចាកចេញក្នុងខែនេះ",
-                "No checked-out stays this month yet",
-              )}
-            </p>
-          )}
-        </section>
+        {finance && (
+          <section className="card">
+            <div className="cardHead">
+              <h2>
+                {t("ចំណូលតាមប្រភេទបន្ទប់", "Revenue by room type")}
+                {bothPrices && <small className="muted"> · {mode}</small>}
+              </h2>
+              <small className="muted">{t("ខែនេះ", "this month")}</small>
+            </div>
+            {revenueByType.length ? (
+              <ul className="meters ranked">
+                {revenueByType.map(([type, cents]) => (
+                  <li key={type}>
+                    <span>{type}</span>
+                    <b>{usd(cents)}</b>
+                    <span className="meter" aria-hidden="true">
+                      <i style={{ width: (100 * cents) / topRevenue + "%" }} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted empty">
+                {t(
+                  "មិនទាន់មានភ្ញៀវចាកចេញក្នុងខែនេះ",
+                  "No checked-out stays this month yet",
+                )}
+              </p>
+            )}
+          </section>
+        )}
       </div>
     </>
   );

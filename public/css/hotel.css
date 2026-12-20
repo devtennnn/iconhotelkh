@@ -2385,7 +2385,7 @@ button:disabled {
 .kpis {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
   gap: 16px;
 }
 /* Cards of the dashboard grid: three per row, the chart two wide. */
@@ -2394,6 +2394,9 @@ button:disabled {
 }
 .dash > .nightly {
   grid-column: span 8;
+}
+.dash > .card.half {
+  grid-column: span 6;
 }
 .kpi {
   display: grid;
@@ -2717,13 +2720,17 @@ button.link svg {
   .dash > .card:last-child {
     grid-column: 1 / -1;
   }
+  .dash > .card.half {
+    grid-column: span 6;
+  }
 }
 @media (max-width: 650px) {
   .dash,
   .kpis {
     gap: 10px;
   }
-  .dash > .card {
+  .dash > .card,
+  .dash > .card.half {
     grid-column: 1 / -1;
   }
   .dash .card {

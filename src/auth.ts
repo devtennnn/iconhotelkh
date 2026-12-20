@@ -31,6 +31,8 @@ export type Action =
   | "users"; //       manage staff accounts
 
 export const roles: Role[] = ["admin", "reception", "accountant"];
+/* Each role's pages; the first is where the role starts (reception starts
+   on Rooms). The menu always lists pages in the same order. */
 export const access: Record<Role, { pages: Page[]; actions: Action[] }> = {
   admin: {
     pages: [
@@ -54,7 +56,7 @@ export const access: Record<Role, { pages: Page[]; actions: Action[] }> = {
     ],
   },
   reception: {
-    pages: ["rooms", "bookings", "guests", "shifts"],
+    pages: ["rooms", "dashboard", "bookings", "guests", "shifts"],
     actions: ["book", "roomState", "invoiceEdit"],
   },
   accountant: {
