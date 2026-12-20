@@ -37,11 +37,14 @@ function RoomCard({
   room: Room;
   info: ReturnType<typeof roomInfo>;
 }) {
-  const { page, t, date, price, open } = useHotel();
+  const { page, t, date, price, open, labels } = useHotel();
   const { current: b, status } = info;
   return (
     <button
       className={"room s" + status}
+      aria-label={[room.num, labels[status], room.type, b?.name]
+        .filter(Boolean)
+        .join(" · ")}
       onClick={() =>
         open({ kind: page === "settings" ? "edit" : "room", room })
       }
@@ -70,6 +73,8 @@ function RoomCard({
           {t(" / យប់", " / night")}
         </span>
       </div>
+      {/* On a phone the grid shows small tiles: number and this one line. */}
+      <small className="tileNote">{b ? b.name : "$" + price(room)}</small>
       <div className="stayDate muted">
         {b && (
           <>
@@ -338,6 +343,7 @@ export function Dashboard({
           {overview && (
             <>
               <select
+                className="floorSelect"
                 aria-label={t("ជាន់", "Floor")}
                 value={floor}
                 onChange={(e) => setFloor(e.target.value)}
@@ -361,6 +367,22 @@ export function Dashboard({
                   </option>
                 ))}
               </select>
+              <div
+                className="floorChips"
+                role="group"
+                aria-label={t("ជាន់", "Floor")}
+              >
+                {["", ...floors.map(String)].map((f) => (
+                  <button
+                    key={f}
+                    aria-pressed={floor === f}
+                    className={floor === f ? "on" : ""}
+                    onClick={() => setFloor(f)}
+                  >
+                    {f ? t("ជាន់ ", "Floor ") + f : t("ទាំងអស់", "All")}
+                  </button>
+                ))}
+              </div>
               <div className="views flex">
                 <button
                   aria-label={t("ក្រឡា", "Grid")}
