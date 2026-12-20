@@ -16,6 +16,7 @@ import { Badge, useHotel } from "./context";
 import { day, findRoom, live, nights, type Booking } from "./model";
 import type { Shift } from "./shifts";
 import { api, useAutosave, type Profile } from "./api";
+import { PayInput, blankPay, payBody, rielText } from "./PayInput";
 
 type Extra = { desc: string; qty: string; price: string };
 /* Each payment keeps who took it and on which shift, for the handover. */
@@ -26,6 +27,7 @@ type Payment = {
   at: string; // ISO time, empty for payments entered before shifts existed
   by: string;
   shift?: Shift;
+  riel?: number; // riel received, when paid in riel
 };
 type Sheet = {
   extras: Extra[];
@@ -100,8 +102,7 @@ export function Invoice({ booking: b }: { booking: Booking }) {
     saveProfile,
     report,
   } = useHotel();
-  const [payAmount, setPayAmount] = useState("");
-  const [payMethod, setPayMethod] = useState("cash");
+  const [pay, setPay] = useState(blankPay);
   // Charges and payments load from the server; editing waits for them.
   const [ready, setReady] = useState(false);
   const editSheet = can("invoiceEdit") && ready;
@@ -237,17 +238,13 @@ export function Invoice({ booking: b }: { booking: Booking }) {
         })
       : "";
   async function addPayment() {
-    const amount = cents(payAmount);
-    if (!amount) return alert(t("សូមបញ្ចូលចំនួនទឹកប្រាក់", "Enter an amount"));
+    const body = payBody(pay, khr);
+    if (!body || body === "invalid")
+      return alert(t("សូមបញ្ចូលចំនួនទឹកប្រាក់", "Enter an amount"));
     if (
-      await payments(() =>
-        api("POST", `/api/invoices/${b.id}/payments`, {
-          amount,
-          method: payMethod,
-        }),
-      )
+      await payments(() => api("POST", `/api/invoices/${b.id}/payments`, body))
     )
-      setPayAmount("");
+      setPay({ ...pay, amount: "" });
   }
   async function removePayment(p: Payment) {
     if (!confirm(t("លុបការបង់ប្រាក់នេះ?", "Remove this payment?"))) return;
@@ -402,7 +399,9 @@ export function Invoice({ booking: b }: { booking: Booking }) {
                 {sheet.payments.map((p) => (
                   <div className="payment" key={p.id}>
                     <span>
-                      <b>{usd(p.amount)}</b> · {methods[p.method] ?? "—"}
+                      <b>{usd(p.amount)}</b>
+                      {p.riel ? " (" + rielText(p.riel) + ")" : ""} ·{" "}
+                      {methods[p.method] ?? "—"}
                     </span>
                     <small>
                       {[when(p.at), p.by, p.shift && shiftNames[p.shift]]
@@ -419,26 +418,12 @@ export function Invoice({ booking: b }: { booking: Booking }) {
                   </div>
                 ))}
                 <div className="payNew">
-                  <input
-                    aria-label={t("ចំនួនទឹកប្រាក់ ($)", "Amount ($)")}
-                    placeholder={
-                      balance > 0 ? (balance / 100).toFixed(2) : "$0.00"
-                    }
-                    inputMode="decimal"
-                    value={payAmount}
-                    onChange={(e) => setPayAmount(e.target.value)}
+                  <PayInput
+                    draft={pay}
+                    setDraft={setPay}
+                    due={Math.max(0, balance)}
+                    khr={khr}
                   />
-                  <select
-                    aria-label={t("វិធីបង់ប្រាក់", "Payment method")}
-                    value={payMethod}
-                    onChange={(e) => setPayMethod(e.target.value)}
-                  >
-                    {Object.entries(methods).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
                   <button className="primary" onClick={addPayment}>
                     <Plus />
                     {t("កត់ត្រាការបង់ប្រាក់", "Record payment")}
@@ -614,7 +599,10 @@ export function Invoice({ booking: b }: { booking: Booking }) {
                     {[when(p.at), methods[p.method]]
                       .filter(Boolean)
                       .join(" · ")}
-                    <b>{usd(p.amount)}</b>
+                    <b>
+                      {p.riel ? rielText(p.riel) + " · " : ""}
+                      {usd(p.amount)}
+                    </b>
                   </span>
                 ))}
               </div>

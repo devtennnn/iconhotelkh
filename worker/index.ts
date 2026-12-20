@@ -688,17 +688,12 @@ async function saveHotel(env: Env, me: Me, data: Record<string, any>) {
   // A payment taken with a new booking is saved with it, or not at all.
   if (data.payment !== undefined) {
     need(me, "invoiceEdit");
-    const pay = data.payment as Record<string, unknown>;
-    const amount = isInt(pay?.amount) && (pay.amount as number) > 0 && (pay.amount as number) < 1e10 ? (pay.amount as number) : fail(400, "invalid");
-    const methodName = oneOf(pay.method, METHODS);
+    const pay = await paymentInput(env, data.payment as Record<string, unknown>);
     const stay = written.find((b) => b.id === event?.booking);
     if (!stay || bookingsById.has(stay.id) || (event?.action !== "book" && event?.action !== "checkin")) fail(400, "invalid");
-    const now = new Date();
     statements.push(
-      env.DB.prepare("INSERT INTO payments (id, booking_id, amount, method, at, by_name, shift) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
-        now.getTime() * 1000 + Math.floor(Math.random() * 1000), stay!.id, amount, methodName, now.toISOString(), me.name, shiftKey(now).shift,
-      ),
-      logStatement(env, me, { action: "payment", amount, method: methodName, booking: stay!.id, guest: stay!.name, room: nextRooms.get(stay!.room)?.num ?? undefined }),
+      paymentStatement(env, me, stay!.id, pay),
+      logStatement(env, me, { action: "payment", amount: pay.amount, method: pay.method, booking: stay!.id, guest: stay!.name, room: nextRooms.get(stay!.room)?.num ?? undefined }),
     );
   }
   if (statements.length) await atomic(env, statements);
@@ -758,6 +753,28 @@ async function restoreGuests(env: Env, me: Me) {
 /* ---------- invoices ---------- */
 
 const METHODS = ["cash", "bank", "khqr", "card"];
+/* A payment from the app: dollars as `amount` (cents), or riel as `riel`,
+   which the server converts at the riel rate in the hotel details. */
+async function paymentInput(env: Env, data: Record<string, unknown>) {
+  const method = oneOf(data?.method, METHODS);
+  if (data?.riel !== undefined) {
+    const riel = isInt(data.riel) && (data.riel as number) > 0 && (data.riel as number) < 1e13 ? (data.riel as number) : fail(400, "invalid");
+    const row = await env.DB.prepare("SELECT data FROM profile WHERE id = 1").first<{ data: string }>();
+    const rate = Math.max(0, parseFloat(row ? JSON.parse(row.data).khr : "") || 0);
+    if (!rate) fail(400, "invalid");
+    const amount = Math.round((riel / rate) * 100);
+    if (amount < 1) fail(400, "invalid");
+    return { amount, method, riel };
+  }
+  const amount = isInt(data?.amount) && (data.amount as number) > 0 && (data.amount as number) < 1e10 ? (data.amount as number) : fail(400, "invalid");
+  return { amount, method, riel: null as number | null };
+}
+function paymentStatement(env: Env, me: Me, booking: number, pay: { amount: number; method: string; riel: number | null }) {
+  const now = new Date();
+  return env.DB.prepare("INSERT INTO payments (id, booking_id, amount, method, at, by_name, shift, riel) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
+    now.getTime() * 1000 + Math.floor(Math.random() * 1000), booking, pay.amount, pay.method, now.toISOString(), me.name, shiftKey(now).shift, pay.riel,
+  );
+}
 async function invoiceBooking(env: Env, id: number) {
   const b = await env.DB.prepare("SELECT * FROM bookings WHERE id = ?").bind(id).first<BookingRow>();
   return b ?? fail(404, "notFound");
@@ -765,19 +782,20 @@ async function invoiceBooking(env: Env, id: number) {
 async function sheet(env: Env, id: number) {
   const [inv, pay] = await env.DB.batch([
     env.DB.prepare("SELECT extras, discount FROM invoices WHERE booking_id = ?").bind(id),
-    env.DB.prepare("SELECT id, amount, method, at, by_name, shift FROM payments WHERE booking_id = ? ORDER BY id").bind(id),
+    env.DB.prepare("SELECT id, amount, method, at, by_name, shift, riel FROM payments WHERE booking_id = ? ORDER BY id").bind(id),
   ]);
   const row = inv.results[0] as { extras: string; discount: string } | undefined;
   return {
     extras: row ? JSON.parse(row.extras) : [],
     discount: row?.discount ?? "",
-    payments: (pay.results as { id: number; amount: number; method: string; at: string; by_name: string; shift: Shift | null }[]).map((p) => ({
+    payments: (pay.results as { id: number; amount: number; method: string; at: string; by_name: string; shift: Shift | null; riel: number | null }[]).map((p) => ({
       id: p.id,
       amount: p.amount,
       method: p.method,
       at: p.at,
       by: p.by_name,
       ...(p.shift ? { shift: p.shift } : {}),
+      ...(p.riel ? { riel: p.riel } : {}),
     })),
   };
 }
@@ -1019,15 +1037,10 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
     const roomNum = (await env.DB.prepare("SELECT num FROM rooms WHERE id = ?").bind(b.room).first<{ num: number }>())?.num ?? b.num;
     const entry = { booking: b.id, guest: b.name, room: roomNum ?? undefined };
     if (method === "POST" && !m[2]) {
-      const data = await body(req);
-      const amount = isInt(data.amount) && data.amount > 0 && data.amount < 1e10 ? (data.amount as number) : fail(400, "invalid");
-      const methodName = oneOf(data.method, METHODS);
-      const now = new Date();
+      const pay = await paymentInput(env, await body(req));
       await atomic(env, [
-        env.DB.prepare("INSERT INTO payments (id, booking_id, amount, method, at, by_name, shift) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
-          now.getTime() * 1000 + Math.floor(Math.random() * 1000), b.id, amount, methodName, now.toISOString(), me.name, shiftKey(now).shift,
-        ),
-        logStatement(env, me, { action: "payment", amount, method: methodName, ...entry }),
+        paymentStatement(env, me, b.id, pay),
+        logStatement(env, me, { action: "payment", amount: pay.amount, method: pay.method, ...entry }),
       ]);
       return json(await sheet(env, b.id));
     }

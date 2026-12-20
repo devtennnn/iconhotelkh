@@ -1543,7 +1543,8 @@ button:disabled {
 }
 .payNew {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 160px auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   gap: 8px;
 }
 .payNew .primary {
@@ -1683,7 +1684,7 @@ button:disabled {
     padding-inline: 6px;
   }
   .payNew {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
   }
   .payNew .primary {
     grid-column: 1 / -1;
@@ -2819,4 +2820,92 @@ button.link svg {
 .payNote {
   margin-top: 10px;
   font-size: 12.5px;
+}
+
+/* Taking a payment: dollars or riel, amount, method, "pay in full". */
+.payBox {
+  display: grid;
+  gap: 10px;
+  margin: 2px 0 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--subtle);
+  min-width: 0;
+}
+.payBox legend {
+  padding: 0 6px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+.stayTotal {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.stayTotal b {
+  color: var(--ink);
+  font-size: 16px;
+}
+.stayTotal small {
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 500;
+}
+.payInput {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.payInput .views {
+  justify-self: start;
+}
+.payRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 0.8fr);
+  gap: 8px;
+}
+.money {
+  position: relative;
+  display: grid;
+}
+.money i {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--ink-3);
+  font-style: normal;
+  font-weight: 600;
+  pointer-events: none;
+}
+.money input {
+  padding-left: 30px;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.payQuick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.payQuick button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.payQuick small {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }

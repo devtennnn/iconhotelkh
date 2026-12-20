@@ -134,6 +134,17 @@ const plus = (n) =>
   r = await main("POST", "/api/hotel", { bookings: { put: [{ ...saved, phone: "012" }] }, log: { ...bookLog, action: "edit" }, payment: { amount: 100, method: "cash" } });
   assert.equal(r.status, 400);
 
+  // Riel needs the hotel's riel rate; the server converts it to dollars and
+  // keeps the riel received.
+  r = await main("POST", `/api/invoices/${paidId}/payments`, { riel: 41000, method: "bank" });
+  assert.equal(r.status, 400);
+  r = await admin("PUT", "/api/profile", { khr: "4100" });
+  assert.equal(r.status, 200);
+  r = await main("POST", `/api/invoices/${paidId}/payments`, { riel: 41000, method: "bank", amount: 999999 });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data.payments.map((p) => [p.amount, p.riel, p.method]), [[1500, undefined, "card"], [1000, 41000, "bank"]]);
+  assert.equal((await main("POST", `/api/invoices/${paidId}/payments`, { riel: -5, method: "cash" })).status, 400);
+
   // Check-in needs a ready room.
   const cur = cur0;
   s = await cur();
@@ -188,7 +199,7 @@ const plus = (n) =>
     assert.equal(r.status, 200);
     assert.deepEqual(
       r.data.totals.map((t) => [t.day, t.method, t.cents]),
-      [[today, "card", 1500], [today, "cash", 2500], [today, "khqr", 9000]],
+      [[today, "bank", 1000], [today, "card", 1500], [today, "cash", 2500], [today, "khqr", 9000]],
     );
   }
   r = await main("GET", `/api/payments?from=${plus(1)}&to=${plus(2)}`);

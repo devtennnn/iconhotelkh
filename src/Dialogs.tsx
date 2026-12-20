@@ -16,6 +16,7 @@ import { Invoice } from "./Invoice";
 import { shiftHours, shifts, type Shift } from "./shifts";
 import { useLog } from "./api";
 import { lastAdmin } from "./Users";
+import { PayInput, blankPay, payBody, rielText } from "./PayInput";
 import {
   MIN_PASSWORD,
   normalise,
@@ -308,9 +309,12 @@ function RoomEditor({ room }: { room?: Room }) {
   );
 }
 function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
-  const { db, t, price, labels, tabs, commit, can, methodNames } = useHotel();
-  // A new booking can take a payment (a deposit, or the whole stay) at once.
+  const { db, t, price, labels, tabs, commit, can, profile } = useHotel();
+  // A new booking can take a payment (a deposit, or the whole stay) at once,
+  // in dollars or riel.
   const takesPayment = !booking && can("invoiceEdit");
+  const khr = Math.max(0, parseFloat(profile.khr ?? "") || 0);
+  const [pay, setPay] = useState(blankPay);
   // Any room can be reserved for later dates, including one being cleaned or
   // repaired. Checking in still needs a ready room (checked on save).
   const rooms = db.rooms;
@@ -319,6 +323,18 @@ function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
     room?.id ??
     rooms.find((r) => !r.state && !roomInfo(db, r).current)?.id ??
     rooms[0]?.id;
+  // The stay as chosen so far, for the amount to pay.
+  const [stay, setStay] = useState({
+    room: selected,
+    start: booking?.start || day(),
+    end: booking?.end || day(1),
+  });
+  const stayRoom = findRoom(db, stay.room);
+  const stayNights =
+    stay.end > stay.start
+      ? Math.round((Date.parse(stay.end) - Date.parse(stay.start)) / 864e5)
+      : 0;
+  const due = stayRoom ? Math.round(price(stayRoom) * 100) * stayNights : 0;
   async function save(d: Fields) {
     const target = findRoom(db, +d.room);
     if (!target) return;
@@ -360,8 +376,8 @@ function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
       );
     if (conflicts(db, updated))
       return alert(t("បន្ទប់មិនទំនេរ", "Room unavailable for these dates"));
-    const paid = takesPayment && d.paid?.trim() ? Number(d.paid) : 0;
-    if (!Number.isFinite(paid) || paid < 0)
+    const payment = takesPayment ? payBody(pay, khr) : null;
+    if (payment === "invalid")
       return alert(t("សូមពិនិត្យចំនួនប្រាក់", "Check the payment amount"));
     if (updated.id < 1000) updated.id = Date.now();
     const bookings = booking
@@ -379,16 +395,18 @@ function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
         guest: updated.name,
         room: target.num,
       },
-      ...(paid > 0
-        ? { payment: { amount: Math.round(paid * 100), method: d.method } }
-        : {}),
+      ...(payment ? { payment } : {}),
     });
   }
   return (
     <Dialog title={t("ព័ត៌មានការកក់", "Booking details")} save={save}>
       <label>
         {tabs.rooms}
-        <select name="room" defaultValue={selected}>
+        <select
+          name="room"
+          defaultValue={selected}
+          onChange={(e) => setStay({ ...stay, room: +e.target.value })}
+        >
           {rooms.map((r) => (
             <option key={r.id} value={r.id}>
               {r.num} · {r.type} · ${price(r)}
@@ -413,6 +431,7 @@ function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
             name="start"
             required
             defaultValue={booking?.start || day()}
+            onChange={(e) => setStay({ ...stay, start: e.target.value })}
           />
         </label>
         <label>
@@ -422,6 +441,7 @@ function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
             name="end"
             required
             defaultValue={booking?.end || day(1)}
+            onChange={(e) => setStay({ ...stay, end: e.target.value })}
           />
         </label>
       </div>
@@ -433,26 +453,28 @@ function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
         </select>
       </label>
       {takesPayment && (
-        <div className="flex">
-          <label>
-            {t("បង់ប្រាក់ ($)", "Payment ($)")}
-            <input
-              name="paid"
-              inputMode="decimal"
-              placeholder={t("មិនទាន់បង់", "Not paid yet")}
-            />
-          </label>
-          <label>
-            {t("វិធីបង់ប្រាក់", "Payment method")}
-            <select name="method" defaultValue="cash">
-              {Object.entries(methodNames).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <fieldset className="payBox">
+          <legend>{t("បង់ប្រាក់", "Payment")}</legend>
+          {due > 0 && (
+            <p className="stayTotal">
+              <span>
+                {stayNights} {t("យប់", stayNights === 1 ? "night" : "nights")} ×
+                ${price(stayRoom!)}
+              </span>
+              <b>
+                ${(due / 100).toFixed(2)}
+                {khr > 0 && <small> · {rielText((due / 100) * khr)}</small>}
+              </b>
+            </p>
+          )}
+          <PayInput draft={pay} setDraft={setPay} due={due} khr={khr} />
+          <small className="muted">
+            {t(
+              "ទុកទទេ ប្រសិនបើភ្ញៀវមិនទាន់បង់។",
+              "Leave empty if the guest has not paid yet.",
+            )}
+          </small>
+        </fieldset>
       )}
     </Dialog>
   );

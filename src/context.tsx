@@ -10,6 +10,7 @@ import {
 import type { Action, Prices, Role, User } from "./auth";
 import type { LogInput, Shift } from "./shifts";
 import type { Profile } from "./api";
+import type { PayBody } from "./PayInput";
 
 export type Panel =
   | { kind: "room"; room: Room }
@@ -49,7 +50,7 @@ export type Extra = {
   log?: LogInput;
   remap?: [number, number];
   // A payment taken with a new booking, saved together with it.
-  payment?: { amount: number; method: string };
+  payment?: PayBody;
 };
 export type UserInput = {
   id?: number;
