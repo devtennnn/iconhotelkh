@@ -22,7 +22,7 @@ async function signIn(p) {
       d.accept();
     });
     await p.goto(
-      "file://" + process.cwd() + "/" + (process.env.ENTRY || "index.html"),
+      "file://" + process.cwd() + "/" + (process.env.ENTRY || "public/index.html"),
     );
     p.setDefaultTimeout(2500);
     await signIn(p);

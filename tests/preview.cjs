@@ -5,7 +5,7 @@ const { chromium } = require("playwright");
     let p = await browser.newPage();
     p.on("pageerror", console.error);
     await p.goto(
-      "file://" + process.cwd() + "/" + (process.env.ENTRY || "index.html"),
+      "file://" + process.cwd() + "/" + (process.env.ENTRY || "public/index.html"),
     );
     // A new browser profile starts with first-time admin setup.
     await p.fill(".loginCard [name=name]", "Preview Admin");
@@ -21,8 +21,8 @@ const { chromium } = require("playwright");
       if ([1366, 390].includes(width))
         await p.screenshot({
           path:
-            "/private/tmp/icon" +
-            (process.env.ENTRY || "index.html") +
+            "/private/tmp/icon-" +
+            (process.env.ENTRY || "public/index.html").replace(/\W+/g, "-") +
             width +
             ".png",
         });

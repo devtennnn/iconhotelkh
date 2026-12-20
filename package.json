@@ -16,9 +16,9 @@
   "version": "1.0.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && esbuild src/main.tsx --bundle --minify --target=es2022 --format=iife --outfile=hotel.bundle.js",
-    "test": "node test.cjs && node compatibility.cjs && node auth.cjs",
-    "dev": "esbuild src/main.tsx --bundle --sourcemap --format=iife --outfile=hotel.bundle.js --watch"
+    "build": "npm run typecheck && esbuild src/main.tsx --bundle --minify --target=es2022 --format=iife --outfile=public/js/hotel.bundle.js",
+    "test": "node tests/test.cjs && node tests/compatibility.cjs && node tests/auth.cjs",
+    "dev": "esbuild src/main.tsx --bundle --sourcemap --format=iife --outfile=public/js/hotel.bundle.js --watch"
   },
   "private": true
 }

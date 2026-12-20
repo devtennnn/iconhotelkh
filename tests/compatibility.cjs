@@ -81,7 +81,7 @@ const legacy = {
       localStorage.lang = "en";
     }, legacy);
     await p.goto(
-      pathToFileURL(path.resolve(process.env.ENTRY || "index.html")).href,
+      pathToFileURL(path.resolve(process.env.ENTRY || "public/index.html")).href,
     );
     await signIn(p);
     const read = () => p.evaluate(() => JSON.parse(localStorage.iconHotel));

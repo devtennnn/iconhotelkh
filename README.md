@@ -1,6 +1,6 @@
 # ICON Hotel
 
-Open `index.html` directly in a current Chrome browser. The production JavaScript, fonts, icons and styling are included. No server or installation is needed to run the app.
+Open `public/index.html` directly in a current Chrome browser. The production JavaScript, fonts, icons and styling are included. No server or installation is needed to run the app.
 
 ## Existing records
 
@@ -39,8 +39,19 @@ Use a recent Node.js release with npm. Run these commands in this directory.
 - `npm run build` runs strict type checking and builds the offline production bundle.
 - `npm test` runs the booking, storage compatibility and staff sign-in tests with isolated Chrome profiles. Install Google Chrome first.
 
-The React components live in `src`. Edit `base.css` and `hotel.css` for styles. Regenerate `hotel.bundle.js` with the build command after editing the source.
+## Folders
+
+| Folder | Contents |
+| --- | --- |
+| `public/` | The website exactly as it is served: `index.html`, plus `css/`, `js/` (the built `hotel.bundle.js`), `fonts/`, `images/` and `licenses/` |
+| `src/` | React and TypeScript source. `npm run build` bundles it into `public/js/hotel.bundle.js` |
+| `tests/` | Browser tests run by `npm test`, and `preview.cjs` for layout screenshots |
+| `docs/screenshots/` | Desktop and mobile screenshots of the app |
+
+There is no backend: every record is kept in the browser's storage.
+
+Edit `public/css/base.css` and `public/css/hotel.css` for styles. Regenerate `public/js/hotel.bundle.js` with the build command after editing the source.
 
 ## Deployment
 
-Every push to `main` on GitHub deploys the site to Cloudflare at https://iconhotelkh.limchilong-kh.workers.dev. Cloudflare does not rebuild the source: it publishes the committed `hotel.bundle.js`, so run `npm run build` and commit the bundle before pushing. `wrangler.jsonc` copies only the site files into `dist/` for upload. Each browser keeps its own data, so records entered on the website stay in that browser.
+Every push to `main` on GitHub deploys the site to Cloudflare at https://iconhotelkh.limchilong-kh.workers.dev. Cloudflare does not rebuild the source: it publishes the committed `public/js/hotel.bundle.js`, so run `npm run build` and commit the bundle before pushing. `wrangler.jsonc` uploads only the `public/` folder. Each browser keeps its own data, so records entered on the website stay in that browser.

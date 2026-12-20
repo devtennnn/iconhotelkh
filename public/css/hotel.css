@@ -134,7 +134,7 @@ nav .active svg {
   flex: none;
   aspect-ratio: 240 / 260;
   margin: 0 18px;
-  background: url(facade.svg) center bottom / contain no-repeat;
+  background: url(../images/facade.svg) center bottom / contain no-repeat;
   opacity: 0.22;
 }
 
@@ -1136,7 +1136,7 @@ body:has(.login) {
   min-height: 100vh;
   padding: 72px 16px 40px;
   background:
-    url(facade.svg) left -40px bottom -30px / 340px no-repeat,
+    url(../images/facade.svg) left -40px bottom -30px / 340px no-repeat,
     linear-gradient(160deg, #14304f 0%, #0d2038 100%);
 }
 @media (max-width: 650px) {

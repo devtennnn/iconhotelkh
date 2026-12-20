@@ -16,7 +16,7 @@ const path = require("node:path");
       if (!localStorage.lang) localStorage.lang = "en";
     });
     await p.goto(
-      pathToFileURL(path.resolve(process.env.ENTRY || "index.html")).href,
+      pathToFileURL(path.resolve(process.env.ENTRY || "public/index.html")).href,
     );
     const click = (t) => p.getByText(t, { exact: true }).first().click();
     const nav = () => p.locator("nav button").allInnerTexts();
