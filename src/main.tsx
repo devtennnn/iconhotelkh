@@ -11,6 +11,7 @@ import {
   LogOut,
   UserCog,
   Clock,
+  LayoutDashboard,
 } from "lucide-react";
 import { type Page, type Hotel, locale, alternate, day } from "./model";
 import {
@@ -20,6 +21,7 @@ import {
   type UserInput,
 } from "./context";
 import { Dashboard } from "./Dashboard";
+import { Overview } from "./Overview";
 import { Dialogs } from "./Dialogs";
 import { Reports, period } from "./Reports";
 import { Users as UsersPage, initials } from "./Users";
@@ -30,6 +32,7 @@ import { access, pricesOf } from "./auth";
 import { api, ApiError, message, type Profile, type State } from "./api";
 
 const navigation = {
+  dashboard: LayoutDashboard,
   rooms: BedDouble,
   bookings: CalendarDays,
   guests: Users,
@@ -224,6 +227,7 @@ function App({
         bothPrices: prices === "both",
         price: (r) => (second ? alternate(r) : r.rate),
         open,
+        go,
         commit,
         clearGuests: () => guests("clear"),
         restoreGuests: () => guests("restore"),
@@ -326,7 +330,9 @@ function App({
         </section>
       </header>
       <main>
-        {page === "reports" ? (
+        {page === "dashboard" ? (
+          <Overview key={revision} />
+        ) : page === "reports" ? (
           <Reports range={range} setRange={setRange} />
         ) : page === "users" ? (
           <UsersPage />

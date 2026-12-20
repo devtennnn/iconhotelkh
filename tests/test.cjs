@@ -53,6 +53,7 @@ async function signIn(p) {
     await p.selectOption("[name=state]", "1");
     await save();
     await p.reload();
+    await click("Rooms"); // admin starts on the dashboard
     await click("Second");
     await p
       .locator(".room")
@@ -66,6 +67,7 @@ async function signIn(p) {
     ]) {
       await click(view);
       await p.reload();
+      await click("Rooms");
       await p
         .locator(".room")
         .filter({ hasText: "Guest Test" })
@@ -107,6 +109,12 @@ async function signIn(p) {
     );
     if (/expense|balance/i.test(csv) || !csv.includes("$18.00"))
       throw Error("csv");
+    // The dashboard counts the same checked-out revenue, at the rate shown.
+    await click("Dashboard");
+    await p.locator(".kpis", { hasText: "$18.00" }).waitFor();
+    await click("Main");
+    await p.locator(".kpis", { hasText: "$22.00" }).waitFor();
+    await click("Second");
     await p.reload();
     await click("Reports");
     await p.setViewportSize({ width: 375, height: 800 });

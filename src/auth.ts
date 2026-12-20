@@ -34,6 +34,7 @@ export const roles: Role[] = ["admin", "reception", "accountant"];
 export const access: Record<Role, { pages: Page[]; actions: Action[] }> = {
   admin: {
     pages: [
+      "dashboard",
       "rooms",
       "bookings",
       "guests",
@@ -57,7 +58,7 @@ export const access: Record<Role, { pages: Page[]; actions: Action[] }> = {
     actions: ["book", "roomState", "invoiceEdit"],
   },
   accountant: {
-    pages: ["bookings", "guests", "shifts", "reports"],
+    pages: ["dashboard", "bookings", "guests", "shifts", "reports"],
     actions: ["invoiceEdit", "hotelDetails"],
   },
 };

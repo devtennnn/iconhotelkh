@@ -44,7 +44,7 @@ const assert = require("node:assert/strict");
     assert.equal(list[0].role, "admin");
     assert.ok(!JSON.stringify(list).includes("admin-pass-1"));
     assert.deepEqual(await nav(), [
-      "Rooms", "Bookings", "Guests", "Shifts", "Reports", "Settings", "Users",
+      "Dashboard", "Rooms", "Bookings", "Guests", "Shifts", "Reports", "Settings", "Users",
     ]);
 
     // Admin adds a receptionist and an accountant.
@@ -141,7 +141,11 @@ const assert = require("node:assert/strict");
     // Accountant: reports and invoices, bookings are view-only.
     await login("vanna", "books-pass-1");
     await p.locator("main").waitFor();
-    assert.deepEqual(await nav(), ["Bookings", "Guests", "Shifts", "Reports"]);
+    assert.deepEqual(await nav(), ["Dashboard", "Bookings", "Guests", "Shifts", "Reports"]);
+    // The accountant starts on the dashboard: the walk-in is in house.
+    await p.getByText("1 of 16 rooms occupied").waitFor();
+    await p.locator(".recent", { hasText: "Walk In" }).waitFor();
+    assert.match(await p.locator(".statusList").innerText(), /Occupied\s*1\s*6%/);
     assert.equal(await p.getByText("New booking").count(), 0);
     assert.equal(await p.locator(".pricing").count(), 1);
     await click("Walk In");

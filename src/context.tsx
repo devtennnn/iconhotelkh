@@ -28,6 +28,7 @@ type Session = ReturnType<typeof locale> & {
   bothPrices: boolean;
   price: (item: Rates) => number;
   open: (panel: Panel | null) => void;
+  go: (page: Page) => void; // switch to another page of the app
   /* Saves the changed rooms and bookings, with the log entry for the
      change. Resolves false when the server refused it (already reported). */
   commit: (db: Hotel, goHome?: boolean, extra?: Extra) => Promise<boolean>;

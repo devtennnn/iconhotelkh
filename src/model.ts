@@ -1,5 +1,12 @@
 export type Page =
-  "rooms" | "bookings" | "guests" | "settings" | "reports" | "users" | "shifts";
+  | "dashboard"
+  | "rooms"
+  | "bookings"
+  | "guests"
+  | "settings"
+  | "reports"
+  | "users"
+  | "shifts";
 export type Rates = { rate: number; secondRate?: number | null };
 export interface Room extends Rates {
   id: number;
@@ -75,6 +82,7 @@ export function locale(en: boolean) {
         "បានលុបចោល",
       ];
   const tabs = {
+    dashboard: t("ផ្ទាំងគ្រប់គ្រង", "Dashboard"),
     rooms: t("បន្ទប់", "Rooms"),
     bookings: t("ការកក់", "Bookings"),
     guests: t("ភ្ញៀវ", "Guests"),

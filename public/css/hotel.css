@@ -2360,3 +2360,406 @@ button:disabled {
     white-space: nowrap;
   }
 }
+
+/* ---------- Dashboard ---------- */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.dash {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+}
+.dash .card {
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.kpis {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+/* Cards of the dashboard grid: three per row, the chart two wide. */
+.dash > .card {
+  grid-column: span 4;
+}
+.dash > .nightly {
+  grid-column: span 8;
+}
+.kpi {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.kpiHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+.kpiHead i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #fbf3e4;
+  color: #9a7638;
+}
+.kpiHead svg {
+  width: 20px;
+  height: 20px;
+}
+.kpi strong {
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.kpi .meter {
+  --c: var(--main);
+  height: 5px;
+}
+.kpiSub,
+.trend {
+  font-size: 13px;
+}
+.trend {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.trend svg {
+  width: 16px;
+  height: 16px;
+}
+.trend.up svg {
+  color: #0f7a55;
+}
+.trend.down svg {
+  color: #b42318;
+}
+.trend small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 16px;
+}
+.cardHead h2 {
+  font-size: 15.5px;
+  font-weight: 650;
+}
+.cardHead > small {
+  font-size: 12.5px;
+}
+.legend {
+  display: flex;
+  gap: 14px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.key {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.key.stayed,
+.plot .col i {
+  background: var(--main);
+}
+.key.ahead,
+.plot .col.ahead i {
+  background: #7a90ae;
+}
+.dash .nightly {
+  display: flex;
+  flex-direction: column;
+}
+/* The chart fills the card, which is as tall as the recent bookings. */
+.chart {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  min-height: 222px;
+}
+.yAxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-bottom: 22px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: right;
+}
+.plot {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(var(--line-2) 1px, transparent 1px) 0 0 / 100% 50%;
+}
+.plot .col {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  height: 100%;
+  cursor: default;
+}
+.plot .col i {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  border-radius: 4px 4px 0 0;
+}
+.plot .col.on i {
+  filter: brightness(1.25);
+}
+.xLabel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  translate: -50% 0;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.today .xLabel {
+  color: var(--ink);
+  font-weight: 650;
+}
+.today::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  translate: -50% 0;
+}
+.tip {
+  position: absolute;
+  top: 6px;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12.5px;
+  white-space: nowrap;
+  translate: -50% 0;
+  pointer-events: none;
+}
+.recent ul,
+.statusList,
+.meters {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recent li + li {
+  border-top: 1px solid var(--line-2);
+}
+.recent li button {
+  border-color: transparent;
+  background: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 4px;
+  border-radius: 8px;
+  text-align: left;
+  font-weight: 400;
+}
+.recent li button:hover {
+  background: var(--subtle);
+}
+.recent .who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.recent .who small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+.recent .when {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  font-size: 12px;
+}
+.recent .badge {
+  font-size: 11.5px;
+}
+button.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 0;
+  padding: 2px 4px;
+  color: var(--main);
+  font-size: 13px;
+  font-weight: 600;
+}
+button.link svg {
+  width: 15px;
+  height: 15px;
+}
+.dash .empty {
+  padding: 18px 0;
+  font-size: 13.5px;
+}
+.segments {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  margin-bottom: 16px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.segments i {
+  flex-basis: 0;
+  background: var(--c);
+}
+.statusList {
+  display: grid;
+  gap: 10px;
+}
+.statusList li {
+  display: grid;
+  grid-template-columns: 10px 1fr auto 42px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.statusList li > i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--c);
+}
+.statusList b,
+.meters b {
+  font-variant-numeric: tabular-nums;
+}
+.statusList small {
+  text-align: right;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.meters {
+  display: grid;
+  gap: 14px;
+}
+.meters li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 12px;
+  font-size: 14px;
+}
+.meters li > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meters .meter {
+  --c: var(--main);
+  height: 8px;
+}
+@media (max-width: 1180px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dash > .card {
+    grid-column: span 6;
+  }
+  .dash > .nightly,
+  .dash > .recent,
+  .dash > .card:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 650px) {
+  .dash,
+  .kpis {
+    gap: 10px;
+  }
+  .dash > .card {
+    grid-column: 1 / -1;
+  }
+  .dash .card {
+    padding: 14px 16px;
+  }
+  .kpiHead {
+    gap: 8px;
+    font-size: 12.5px;
+  }
+  .kpiHead i {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+  .kpiHead svg {
+    width: 17px;
+    height: 17px;
+  }
+  .kpi strong {
+    font-size: 22px;
+  }
+  .trend small {
+    display: none;
+  }
+  .chart {
+    min-height: 172px;
+  }
+  .plot {
+    gap: 1px;
+  }
+  .plot .col i {
+    border-radius: 2px 2px 0 0;
+  }
+}
+@media print {
+  .dash .tip {
+    display: none;
+  }
+}
