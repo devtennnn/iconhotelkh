@@ -43,9 +43,9 @@ const navigation = {
   users: UserCog,
 };
 const pages = Object.keys(navigation) as Page[];
-/* On phones and tablets the menu is a bar along the bottom: it holds this
-   many pages, and the rest go under "More". */
-const BAR = 5;
+/* On phones and tablets the menu is a bar along the bottom with five
+   places: every page when they fit, otherwise four pages and "More". */
+const SLOTS = 5;
 
 /* Rooms and bookings that differ between two versions of the hotel, as
    the server expects them: each with the version this screen last saw. */
@@ -96,6 +96,7 @@ function App({
   const second = prices === "both" ? chosen : prices === "second";
   const [chosenPage, setPage] = useState<Page>(home);
   const [more, setMore] = useState(false); // the "More" menu on the bottom bar
+  const onBar = allowed.length > SLOTS ? SLOTS - 1 : allowed.length;
   useEffect(() => {
     if (!more) return;
     // Escape, or a tap anywhere outside the menu and its button, closes it.
@@ -271,7 +272,7 @@ function App({
             <nav>
               {allowed.map((p, i) => {
                 const Icon = navigation[p];
-                const inMore = allowed.length > BAR && i >= BAR;
+                const inMore = i >= onBar;
                 return (
                   <button
                     key={p}
@@ -289,11 +290,11 @@ function App({
                   </button>
                 );
               })}
-              {allowed.length > BAR && (
+              {allowed.length > onBar && (
                 <button
                   className={
                     "moreButton" +
-                    (more || allowed.indexOf(page) >= BAR ? " active" : "")
+                    (more || allowed.indexOf(page) >= onBar ? " active" : "")
                   }
                   aria-expanded={more}
                   aria-controls="moreMenu"
@@ -307,7 +308,7 @@ function App({
             {more && (
               <>
                 <div id="moreMenu" className="moreMenu" role="menu">
-                  {allowed.slice(BAR).map((p) => {
+                  {allowed.slice(onBar).map((p) => {
                     const Icon = navigation[p];
                     return (
                       <button
