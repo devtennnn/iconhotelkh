@@ -2792,8 +2792,14 @@ button.link svg {
   border-bottom: 0;
   font-weight: 700;
 }
-.payTable tfoot td:last-child {
+.payTable tfoot tr:first-child td:last-child {
   font-size: 16px;
+}
+.payTable .rielRow th,
+.payTable .rielRow td {
+  padding-top: 0;
+  color: var(--ink-3);
+  font-weight: 500;
 }
 .payNote {
   margin-top: 10px;

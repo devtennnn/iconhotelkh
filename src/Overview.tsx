@@ -35,6 +35,8 @@ const money = new Intl.NumberFormat("en-US", {
 const usd = (cents: number) => money.format(cents / 100);
 
 type Paid = { day: string; method: string; cents: number };
+const riel = (cents: number, rate: number) =>
+  "៛" + Math.round((cents / 100) * rate).toLocaleString("en-US");
 const sumOf = (
   rows: { today: number; month: number }[],
   key: "today" | "month",
@@ -57,7 +59,10 @@ export function Overview() {
     bothPrices,
     methodNames,
     stamp,
+    profile,
   } = useHotel();
+  // Riel rate from the hotel invoice details (Settings › invoice).
+  const khr = Math.max(0, parseFloat(profile.khr ?? "") || 0);
   const [tip, setTip] = useState<number | null>(null);
   const today = day();
   const tomorrow = addDays(today, 1);
@@ -431,6 +436,13 @@ export function Overview() {
                 <td>{paid ? usd(sumOf(payRows, "today")) : "…"}</td>
                 <td>{paid ? usd(sumOf(payRows, "month")) : "…"}</td>
               </tr>
+              {khr > 0 && (
+                <tr className="rielRow">
+                  <th scope="row">{t("ជារៀល", "In riel")}</th>
+                  <td>{paid ? riel(sumOf(payRows, "today"), khr) : "…"}</td>
+                  <td>{paid ? riel(sumOf(payRows, "month"), khr) : "…"}</td>
+                </tr>
+              )}
             </tfoot>
           </table>
           <p className="muted payNote">
@@ -438,6 +450,7 @@ export function Overview() {
               "ប្រាក់ដែលបានកត់ត្រាលើវិក្កយបត្រ តាមថ្ងៃដែលទទួល។",
               "Payments recorded on invoices, by the day they were taken.",
             )}
+            {khr > 0 && " $1 = ៛" + khr.toLocaleString("en-US")}
           </p>
         </section>
 
