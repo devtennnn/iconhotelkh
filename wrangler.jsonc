@@ -1,0 +1,10 @@
+{
+  // Static site only: no Worker code. The build step copies just the
+  // site files into dist/, so source, tests and secrets are never uploaded.
+  "name": "iconhotelkh",
+  "compatibility_date": "2026-12-01",
+  "build": {
+    "command": "rm -rf dist && mkdir dist && cp index.html base.css hotel.css hotel.bundle.js facade.svg *.woff2 *-LICENSE dist/"
+  },
+  "assets": { "directory": "dist" }
+}
