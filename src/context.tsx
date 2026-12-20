@@ -45,7 +45,12 @@ type Session = ReturnType<typeof locale> & {
   report: (error: unknown) => void;
   stamp: number; // changes whenever newer data arrives
 };
-export type Extra = { log?: LogInput; remap?: [number, number] };
+export type Extra = {
+  log?: LogInput;
+  remap?: [number, number];
+  // A payment taken with a new booking, saved together with it.
+  payment?: { amount: number; method: string };
+};
 export type UserInput = {
   id?: number;
   name: string;

@@ -685,6 +685,22 @@ async function saveHotel(env: Env, me: Me, data: Record<string, any>) {
     }
   }
   if (event) statements.push(logStatement(env, me, event));
+  // A payment taken with a new booking is saved with it, or not at all.
+  if (data.payment !== undefined) {
+    need(me, "invoiceEdit");
+    const pay = data.payment as Record<string, unknown>;
+    const amount = isInt(pay?.amount) && (pay.amount as number) > 0 && (pay.amount as number) < 1e10 ? (pay.amount as number) : fail(400, "invalid");
+    const methodName = oneOf(pay.method, METHODS);
+    const stay = written.find((b) => b.id === event?.booking);
+    if (!stay || bookingsById.has(stay.id) || (event?.action !== "book" && event?.action !== "checkin")) fail(400, "invalid");
+    const now = new Date();
+    statements.push(
+      env.DB.prepare("INSERT INTO payments (id, booking_id, amount, method, at, by_name, shift) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
+        now.getTime() * 1000 + Math.floor(Math.random() * 1000), stay!.id, amount, methodName, now.toISOString(), me.name, shiftKey(now).shift,
+      ),
+      logStatement(env, me, { action: "payment", amount, method: methodName, booking: stay!.id, guest: stay!.name, room: nextRooms.get(stay!.room)?.num ?? undefined }),
+    );
+  }
   if (statements.length) await atomic(env, statements);
   return state(env, me);
 }

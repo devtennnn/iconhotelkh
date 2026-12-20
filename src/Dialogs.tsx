@@ -221,8 +221,7 @@ function RoomEditor({ room }: { room?: Room }) {
           : +d.secondRate,
     };
     await commit(saveRoom(db, updated, room?.id), false, {
-      remap:
-        room && room.id !== updated.id ? [room.id, updated.id] : undefined,
+      remap: room && room.id !== updated.id ? [room.id, updated.id] : undefined,
     });
   }
   function remove() {
@@ -309,7 +308,9 @@ function RoomEditor({ room }: { room?: Room }) {
   );
 }
 function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
-  const { db, t, price, labels, tabs, commit } = useHotel();
+  const { db, t, price, labels, tabs, commit, can, methodNames } = useHotel();
+  // A new booking can take a payment (a deposit, or the whole stay) at once.
+  const takesPayment = !booking && can("invoiceEdit");
   // Any room can be reserved for later dates, including one being cleaned or
   // repaired. Checking in still needs a ready room (checked on save).
   const rooms = db.rooms;
@@ -359,6 +360,9 @@ function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
       );
     if (conflicts(db, updated))
       return alert(t("បន្ទប់មិនទំនេរ", "Room unavailable for these dates"));
+    const paid = takesPayment && d.paid?.trim() ? Number(d.paid) : 0;
+    if (!Number.isFinite(paid) || paid < 0)
+      return alert(t("សូមពិនិត្យចំនួនប្រាក់", "Check the payment amount"));
     if (updated.id < 1000) updated.id = Date.now();
     const bookings = booking
       ? db.bookings.map((b) => (b.id === booking.id ? updated : b))
@@ -375,6 +379,9 @@ function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
         guest: updated.name,
         room: target.num,
       },
+      ...(paid > 0
+        ? { payment: { amount: Math.round(paid * 100), method: d.method } }
+        : {}),
     });
   }
   return (
@@ -425,6 +432,28 @@ function BookingEditor({ room, booking }: { room?: Room; booking?: Booking }) {
           <option value={1}>{t("ចូលស្នាក់នៅឥឡូវនេះ", "Check in now")}</option>
         </select>
       </label>
+      {takesPayment && (
+        <div className="flex">
+          <label>
+            {t("បង់ប្រាក់ ($)", "Payment ($)")}
+            <input
+              name="paid"
+              inputMode="decimal"
+              placeholder={t("មិនទាន់បង់", "Not paid yet")}
+            />
+          </label>
+          <label>
+            {t("វិធីបង់ប្រាក់", "Payment method")}
+            <select name="method" defaultValue="cash">
+              {Object.entries(methodNames).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
     </Dialog>
   );
 }
@@ -729,11 +758,7 @@ export function Dialogs({ panel }: { panel: Panel }) {
               "Cleared bookings will leave reports. All rooms will become available. You can restore the guest list later.",
             )}
           </p>
-          <button
-            type="button"
-            className="primary"
-            onClick={clearGuests}
-          >
+          <button type="button" className="primary" onClick={clearGuests}>
             {t("បញ្ជាក់", "Confirm")}
           </button>
         </Dialog>

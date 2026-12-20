@@ -90,6 +90,7 @@ const plus = (n) =>
   );
   assert.equal(mainView.users[0].username, undefined, "staff do not see usernames");
 
+  const cur0 = () => admin("GET", "/api/state").then((x) => x.data);
   // A Main-only receptionist books room 101: the server stores both rates
   // from the room, whatever the browser sent.
   const id = Date.now();
@@ -114,8 +115,27 @@ const plus = (n) =>
   r = await second("POST", "/api/hotel", { bookings: { put: [{ ...seen, phone: "011" }] } });
   assert.equal(r.data.problem, "conflict");
 
+  // A new booking can take a payment, saved with it in one step.
+  const paidId = Date.now() + 7;
+  const paidStay = { id: paidId, room: 102, name: "Paid Ahead", start: plus(60), end: plus(62), state: 2, rate: 1, secondRate: 1 };
+  const bookLog = { action: "book", booking: paidId, guest: "Paid Ahead", room: 102 };
+  // A bad payment refuses the whole save: no booking without its payment.
+  r = await main("POST", "/api/hotel", { bookings: { put: [paidStay] }, log: bookLog, payment: { amount: 1500, method: "gold" } });
+  assert.equal(r.status, 400);
+  assert.ok(!(await cur0()).bookings.some((b) => b.id === paidId));
+  r = await main("POST", "/api/hotel", { bookings: { put: [paidStay] }, log: bookLog, payment: { amount: 1500, method: "card" } });
+  assert.equal(r.status, 200);
+  r = await main("GET", `/api/invoices/${paidId}`);
+  assert.deepEqual(r.data.payments.map((p) => [p.amount, p.method, p.by]), [[1500, "card", "Sok Main"]]);
+  r = await main("GET", `/api/log?booking=${paidId}`);
+  assert.deepEqual(r.data.events.map((e) => e.action), ["book", "payment"]);
+  // Only with a new booking: an edit takes payments on the invoice instead.
+  const saved = (await main("GET", "/api/state")).data.bookings.find((b) => b.id === paidId);
+  r = await main("POST", "/api/hotel", { bookings: { put: [{ ...saved, phone: "012" }] }, log: { ...bookLog, action: "edit" }, payment: { amount: 100, method: "cash" } });
+  assert.equal(r.status, 400);
+
   // Check-in needs a ready room.
-  const cur = () => admin("GET", "/api/state").then((x) => x.data);
+  const cur = cur0;
   s = await cur();
   r = await main("POST", "/api/hotel", { rooms: { put: [{ ...r101(s), state: 3 }] } });
   assert.equal(r.status, 200);
@@ -168,7 +188,7 @@ const plus = (n) =>
     assert.equal(r.status, 200);
     assert.deepEqual(
       r.data.totals.map((t) => [t.day, t.method, t.cents]),
-      [[today, "cash", 2500], [today, "khqr", 9000]],
+      [[today, "card", 1500], [today, "cash", 2500], [today, "khqr", 9000]],
     );
   }
   r = await main("GET", `/api/payments?from=${plus(1)}&to=${plus(2)}`);
@@ -200,7 +220,7 @@ const plus = (n) =>
   r = await admin("POST", "/api/guests/clear");
   assert.equal(r.status, 200);
   assert.equal(r.data.bookings.length, 0);
-  assert.equal(r.data.recovery[0].bookings.length, 1);
+  assert.equal(r.data.recovery[0].bookings.length, 2); // Guest One, Paid Ahead
   r = await admin("POST", "/api/guests/restore");
   assert.equal(r.status, 200);
   assert.equal(r.data.bookings[0].rate, 45);
