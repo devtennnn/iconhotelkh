@@ -44,7 +44,7 @@ const assert = require("node:assert/strict");
     assert.equal(list[0].role, "admin");
     assert.ok(!JSON.stringify(list).includes("admin-pass-1"));
     assert.deepEqual(await nav(), [
-      "Dashboard", "Rooms", "Bookings", "Guests", "Shifts", "Reports", "Settings", "Users",
+      "Dashboard", "Rooms", "Bookings", "Guests", "Shifts", "Reports", "Settings", "Users", "Approve for Second",
     ]);
 
     // Admin adds a receptionist and an accountant.
@@ -149,6 +149,10 @@ const assert = require("node:assert/strict");
     await login("vanna", "books-pass-1");
     await p.locator("main").waitFor();
     assert.deepEqual(await nav(), ["Dashboard", "Bookings", "Guests", "Shifts", "Reports"]);
+    // The Second view (left on by the admin) does not show the walk-in made
+    // in Main until an admin approves it.
+    await p.getByText("0 of 16 rooms occupied").waitFor();
+    await click("Main");
     // The accountant starts on the dashboard: the walk-in is in house.
     await p.getByText("1 of 16 rooms occupied").waitFor();
     await p.locator(".recent", { hasText: "Walk In" }).waitFor();

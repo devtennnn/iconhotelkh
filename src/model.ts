@@ -6,7 +6,8 @@ export type Page =
   | "settings"
   | "reports"
   | "users"
-  | "shifts";
+  | "shifts"
+  | "approvals";
 export type Rates = { rate: number; secondRate?: number | null };
 export interface Room extends Rates {
   id: number;
@@ -27,6 +28,7 @@ export interface Booking extends Rates {
   checkout?: string;
   state: 1 | 2 | 5 | 6;
   version?: number;
+  approved?: boolean; // set by the server: shown in the Second view
 }
 export type Snapshot = { rooms: Room[]; bookings: Booking[] };
 export interface Hotel extends Snapshot {
@@ -90,6 +92,7 @@ export function locale(en: boolean) {
     settings: t("ការកំណត់", "Settings"),
     users: t("អ្នកប្រើប្រាស់", "Users"),
     shifts: t("វេនការងារ", "Shifts"),
+    approvals: t("យល់ព្រមទៅទីពីរ", "Approve for Second"),
   };
   const shiftNames = {
     morning: t("វេនព្រឹក", "Morning"),

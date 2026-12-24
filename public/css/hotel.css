@@ -3082,3 +3082,74 @@ button.link svg {
     padding-bottom: 240px;
   }
 }
+
+/* ---------- Approve for Second ---------- */
+.approveActions {
+  gap: 8px;
+}
+.approveRow {
+  display: grid;
+  grid-template-columns:
+    28px minmax(160px, 2fr) 70px minmax(200px, 2fr) 120px
+    90px 90px;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line-2);
+  cursor: pointer;
+}
+.approveRow:last-child {
+  border-bottom: 0;
+}
+.approveRow:hover {
+  background: var(--subtle);
+}
+.approveRow.head {
+  min-height: 0;
+  background: var(--subtle);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: default;
+}
+.approveRow input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.approveRow .who > span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+.approveRow .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.approveRow .mobileLabel {
+  display: none;
+  color: var(--ink-3);
+}
+.table > .empty {
+  padding: 28px 20px;
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .approveRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 12px 16px;
+  }
+  .approveRow.head > span:not(:first-child) {
+    display: none;
+  }
+  .approveRow .who {
+    flex: 1 1 calc(100% - 40px);
+  }
+  .approveRow .mobileLabel {
+    display: inline;
+  }
+}

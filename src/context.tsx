@@ -35,6 +35,8 @@ type Session = ReturnType<typeof locale> & {
   commit: (db: Hotel, goHome?: boolean, extra?: Extra) => Promise<boolean>;
   clearGuests: () => Promise<boolean>;
   restoreGuests: () => Promise<boolean>;
+  /* Admin: approve bookings for the Second view, or take approval back. */
+  approve: (ids: number[], approved: boolean) => Promise<boolean>;
   user: User;
   users: User[];
   can: (action: Action) => boolean;

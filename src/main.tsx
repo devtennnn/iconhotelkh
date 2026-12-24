@@ -13,6 +13,7 @@ import {
   Clock,
   LayoutDashboard,
   Ellipsis,
+  ListChecks,
 } from "lucide-react";
 import { type Page, type Hotel, locale, alternate, day } from "./model";
 import {
@@ -28,6 +29,7 @@ import { Reports, period } from "./Reports";
 import { Users as UsersPage, initials } from "./Users";
 import { Login } from "./Login";
 import { ShiftReport } from "./ShiftReport";
+import { Approvals } from "./Approvals";
 import { shiftHours, shiftOf } from "./shifts";
 import { access, pricesOf } from "./auth";
 import { api, ApiError, message, type Profile, type State } from "./api";
@@ -41,6 +43,7 @@ const navigation = {
   reports: ChartColumn,
   settings: Settings,
   users: UserCog,
+  approvals: ListChecks,
 };
 const pages = Object.keys(navigation) as Page[];
 /* On phones and tablets the menu is a bar along the bottom with five
@@ -80,11 +83,6 @@ function App({
   logout: (expired?: boolean) => void;
 }) {
   const { me: user, users, profile } = state;
-  const db: Hotel = {
-    rooms: state.rooms,
-    bookings: state.bookings,
-    recovery: state.recovery,
-  };
   const allowed = pages.filter((p) => access[user.role].pages.includes(p));
   const home = access[user.role].pages[0];
   const can = (action: (typeof access)["admin"]["actions"][number]) =>
@@ -94,7 +92,19 @@ function App({
   const [chosen, setSecond] = useState(localStorage.hotelView === "second");
   // Accounts limited to one rate never see the other one or the switch.
   const second = prices === "both" ? chosen : prices === "second";
+  // The Second view shows only bookings an admin approved for it (the server
+  // already leaves the others out for Second-only accounts). The Approve page
+  // always works on every booking.
   const [chosenPage, setPage] = useState<Page>(home);
+  const page = allowed.includes(chosenPage) ? chosenPage : home;
+  const forSecond = second && page !== "approvals";
+  const approvedOnly = (list: Hotel["bookings"]) =>
+    forSecond ? list.filter((b) => b.approved) : list;
+  const db: Hotel = {
+    rooms: state.rooms,
+    bookings: approvedOnly(state.bookings),
+    recovery: state.recovery?.map((s) => ({ ...s, bookings: approvedOnly(s.bookings) })),
+  };
   const [more, setMore] = useState(false); // the "More" menu on the bottom bar
   const onBar = allowed.length > SLOTS ? SLOTS - 1 : allowed.length;
   useEffect(() => {
@@ -111,8 +121,6 @@ function App({
       removeEventListener("pointerdown", tap);
     };
   }, [more]);
-  // If this account's role changes, leave pages the new role cannot use.
-  const page = allowed.includes(chosenPage) ? chosenPage : home;
   const [panel, setPanel] = useState<Panel | null>(null);
   const [range, setRange] = useState(() => period(false));
   const [list, setList] = useState(false);
@@ -157,7 +165,12 @@ function App({
   }
   async function commit(next: Hotel, goHome = false, extra: Extra = {}) {
     const ok = await send(() =>
-      api("POST", "/api/hotel", { ...changes(db, next), ...extra }),
+      api("POST", "/api/hotel", {
+        ...changes(db, next),
+        ...extra,
+        // New bookings made in the Second view are approved for it at once.
+        ...(forSecond ? { second: true } : {}),
+      }),
     );
     if (ok) {
       setPanel(null);
@@ -170,6 +183,8 @@ function App({
     if (ok) go(home);
     return ok;
   }
+  const approve = (ids: number[], approved: boolean) =>
+    send(() => api("POST", "/api/approvals", { ids, approved }));
   const saveUser = (input: UserInput) =>
     send(() => api("POST", "/api/users", input));
   const removeUser = (id: number) =>
@@ -252,6 +267,7 @@ function App({
         commit,
         clearGuests: () => guests("clear"),
         restoreGuests: () => guests("restore"),
+        approve,
         user,
         users,
         can,
@@ -403,6 +419,8 @@ function App({
           <UsersPage />
         ) : page === "shifts" ? (
           <ShiftReport />
+        ) : page === "approvals" ? (
+          <Approvals />
         ) : (
           <Dashboard key={revision} list={list} setList={setList} />
         )}
