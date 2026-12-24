@@ -102,6 +102,21 @@ const plus = (n) =>
   assert.equal(full.secondRate, 40);
   assert.equal(r.data.bookings.find((b) => b.id === id).secondRate, null);
 
+  // A booking made in Main reaches Second only once an admin approves it.
+  assert.equal(full.approved, false);
+  assert.ok(!(await second("GET", "/api/state")).data.bookings.some((b) => b.id === id));
+  assert.equal((await second("GET", `/api/invoices/${id}`)).status, 404);
+  assert.equal((await second("GET", `/api/log?booking=${id}`)).data.events.length, 0);
+  assert.equal((await main("POST", "/api/approvals", { ids: [id], approved: true })).status, 403);
+  assert.equal((await books("POST", "/api/approvals", { ids: [id], approved: true })).status, 403);
+  assert.equal((await admin("POST", "/api/approvals", { ids: [id], approved: "yes" })).status, 400);
+  r = await admin("POST", "/api/approvals", { ids: [id], approved: true });
+  assert.equal(r.status, 200);
+  const approvedNow = r.data.bookings.find((b) => b.id === id);
+  // Same record and version: approving never refuses someone's open edit.
+  assert.deepEqual([approvedNow.approved, approvedNow.version], [true, full.version]);
+  assert.equal((await second("GET", "/api/state")).data.bookings.find((b) => b.id === id).rate, 40);
+
   // The same dates in the same room are refused, even from a stale screen.
   r = await second("POST", "/api/hotel", { bookings: { put: [{ ...booking, id: id + 1, name: "Guest Two" }] } });
   assert.equal(r.status, 409);
@@ -202,6 +217,16 @@ const plus = (n) =>
       [[today, "bank", 1000], [today, "card", 1500], [today, "cash", 2500], [today, "khqr", 9000]],
     );
   }
+  // The Second view leaves out money on bookings not approved for it
+  // (Paid Ahead's card and bank payments).
+  for (const [c, q] of [[second, ""], [books, "&view=second"], [main, "&view=second"]]) {
+    r = await c("GET", `/api/payments?from=${plus(-3)}&to=${today}${q}`);
+    assert.deepEqual(
+      r.data.totals.map((t) => [t.method, t.cents]),
+      c === main ? [["bank", 1000], ["card", 1500], ["cash", 2500], ["khqr", 9000]] : [["cash", 2500], ["khqr", 9000]],
+      "a Main-only account cannot ask for the Second view",
+    );
+  }
   r = await main("GET", `/api/payments?from=${plus(1)}&to=${plus(2)}`);
   assert.deepEqual(r.data.totals, []);
   assert.equal((await main("GET", `/api/payments?from=nope&to=${today}`)).status, 400);
@@ -227,6 +252,25 @@ const plus = (n) =>
   const asMain = await seenBy(main);
   assert.deepEqual([asMain.amount, asMain.secondAmount], [4500, undefined]);
 
+  // Bookings made from the Second view are approved as they are made; a
+  // Main-only account cannot claim to be in it.
+  const made = async (c, extra, room, off) => {
+    const nid = Date.now() + off;
+    const res = await c("POST", "/api/hotel", { bookings: { put: [{ id: nid, room, name: "New " + off, start: plus(90), end: plus(91), state: 2, rate: 1 }] }, ...extra });
+    assert.equal(res.status, 200);
+    return (await cur()).bookings.find((b) => b.id === nid).approved;
+  };
+  assert.equal(await made(second, {}, 103, 11), true);
+  assert.equal(await made(admin, { second: true }, 104, 12), true);
+  assert.equal(await made(admin, {}, 105, 13), false);
+  assert.equal(await made(main, { second: true }, 106, 14), false);
+  r = await admin("POST", "/api/approvals", { ids: [(await cur()).bookings.find((b) => b.name === "New 12").id], approved: false });
+  assert.equal(r.data.bookings.find((b) => b.name === "New 12").approved, false);
+  for (const name of ["New 11", "New 12", "New 13", "New 14"]) {
+    const x = (await cur()).bookings.find((b) => b.name === name);
+    await admin("POST", "/api/hotel", { bookings: { delete: [{ id: x.id, version: x.version }] } });
+  }
+
   // Clear and restore the guest list.
   r = await admin("POST", "/api/guests/clear");
   assert.equal(r.status, 200);
@@ -235,6 +279,11 @@ const plus = (n) =>
   r = await admin("POST", "/api/guests/restore");
   assert.equal(r.status, 200);
   assert.equal(r.data.bookings[0].rate, 45);
+  // Restoring keeps each booking's approval.
+  assert.deepEqual(
+    r.data.bookings.map((b) => [b.name, b.approved]),
+    [["Guest One", true], ["Paid Ahead", false]],
+  );
 
   // Account rules: the last admin stays; disabling signs a person out.
   const adminId = (await cur()).me.id;

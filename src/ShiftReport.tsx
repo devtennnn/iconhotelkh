@@ -52,7 +52,10 @@ export function ShiftReport() {
   const [shift, setShift] = useState<Shift>(current.shift);
   const live = when === current.date && shift === current.shift;
 
-  const events = useLog(`date=${when}&shift=${shift}`, stamp);
+  const events = useLog(
+    `date=${when}&shift=${shift}${second ? "&view=second" : ""}`,
+    stamp,
+  );
   const count = (action: LogEvent["action"]) =>
     events.filter((e) => e.action === action).length;
   const byMethod = new Map<string, number>();

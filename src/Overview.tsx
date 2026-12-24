@@ -60,6 +60,7 @@ export function Overview() {
     methodNames,
     stamp,
     profile,
+    second,
   } = useHotel();
   // Riel rate from the hotel invoice details (Settings › invoice).
   const khr = Math.max(0, parseFloat(profile.khr ?? "") || 0);
@@ -216,14 +217,14 @@ export function Overview() {
     let current = true;
     api<{ totals: Paid[] }>(
       "GET",
-      `/api/payments?from=${monthStart}&to=${today}`,
+      `/api/payments?from=${monthStart}&to=${today}${second ? "&view=second" : ""}`,
     )
       .then((r) => current && setPaid(r.totals))
       .catch(() => current && setPaid([]));
     return () => {
       current = false;
     };
-  }, [stamp, monthStart, today]);
+  }, [stamp, monthStart, today, second]);
   const group = (method: string) =>
     method === "cash" ? "cash" : method === "card" ? "card" : "khqr";
   const payRows = [

@@ -238,6 +238,7 @@ interface BookingRow {
   rate: number;
   second_rate: number | null;
   version: number;
+  approved: number;
 }
 const roomOf = (r: RoomRow): Room => ({
   id: r.id,
@@ -261,6 +262,7 @@ function bookingOf(b: BookingRow): Booking {
     rate: b.rate,
     secondRate: b.second_rate,
     version: b.version,
+    approved: !!b.approved,
   };
   if (b.num !== null) out.num = b.num;
   if (b.checkout) out.checkout = b.checkout;
@@ -310,6 +312,8 @@ async function state(env: Env, me: Me) {
     env.DB.prepare("SELECT data FROM profile WHERE id = 1"),
   ]);
   const p = me.prices;
+  // A Second-only account never receives bookings an admin has not approved.
+  const shown = (b: Booking) => p !== "second" || !!b.approved;
   const last = snapshot.results[0] as { rooms: string; bookings: string } | undefined;
   const admin = me.role === "admin";
   return {
@@ -323,16 +327,17 @@ async function state(env: Env, me: Me) {
       ...(me.shift ? { shift: me.shift } : {}),
     },
     rooms: (rooms.results as unknown as RoomRow[]).map((r) => visible(roomOf(r), p)),
-    bookings: (bookings.results as unknown as BookingRow[]).map((b) =>
-      visible(bookingOf(b), p),
-    ),
+    bookings: (bookings.results as unknown as BookingRow[])
+      .map(bookingOf)
+      .filter(shown)
+      .map((b) => visible(b, p)),
     recovery: last
       ? [
           {
             rooms: (JSON.parse(last.rooms) as Room[]).map((r) => visible(r, p)),
-            bookings: (JSON.parse(last.bookings) as Booking[]).map((b) =>
-              visible(b, p),
-            ),
+            bookings: (JSON.parse(last.bookings) as Booking[])
+              .filter(shown)
+              .map((b) => visible(b, p)),
           },
         ]
       : [],
@@ -543,6 +548,8 @@ async function saveHotel(env: Env, me: Me, data: Record<string, any>) {
   if (roomPuts.length && !can(me, "roomState") && !can(me, "editRooms")) fail(403, "forbidden");
 
   const current = await load(env);
+  // A booking made from the Second view is approved for Second as it is made.
+  const madeInSecond = me.prices === "second" || (me.prices === "both" && data.second === true);
   const roomsById = new Map(current.rooms.map((r) => [r.id, r]));
   const bookingsById = new Map(current.bookings.map((b) => [b.id, b]));
   const statements: D1PreparedStatement[] = [];
@@ -610,6 +617,8 @@ async function saveHotel(env: Env, me: Me, data: Record<string, any>) {
   const written: Booking[] = [];
   for (const b of bookingPuts) {
     const old = bookingsById.get(b.id);
+    // A Second-only account cannot see, so cannot change, an unapproved booking.
+    if (old && me.prices === "second" && !old.approved) fail(404, "notFound");
     check("bookings", old, b.version, b.id);
     const room = nextRooms.get(b.room);
     // Rates come from the room while a stay is active and when it ends, so
@@ -623,19 +632,20 @@ async function saveHotel(env: Env, me: Me, data: Record<string, any>) {
     if (rate === undefined) fail(409, "roomDeleted");
     if (live(b as Booking) && !room) fail(409, "roomDeleted");
     if (b.state === 1 && old?.state !== 1 && room?.state) fail(409, "notReady");
-    const booking: Booking = { ...b, num: b.num ?? undefined, checkout: b.checkout ?? undefined, rate: rate!, secondRate: second };
+    const approved = old ? !!old.approved : madeInSecond;
+    const booking: Booking = { ...b, num: b.num ?? undefined, checkout: b.checkout ?? undefined, rate: rate!, secondRate: second, approved };
     nextBookings.set(b.id, booking);
     written.push(booking);
     statements.push(
       env.DB.prepare(
-        `INSERT INTO bookings (id, room, num, name, phone, start, end, checkout, state, rate, second_rate)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO bookings (id, room, num, name, phone, start, end, checkout, state, rate, second_rate, approved)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET room = excluded.room, num = excluded.num,
            name = excluded.name, phone = excluded.phone, start = excluded.start,
            end = excluded.end, checkout = excluded.checkout, state = excluded.state,
            rate = excluded.rate, second_rate = excluded.second_rate,
            version = bookings.version + 1`,
-      ).bind(b.id, b.room, b.num, b.name, b.phone, b.start, b.end, b.checkout, b.state, rate, second),
+      ).bind(b.id, b.room, b.num, b.name, b.phone, b.start, b.end, b.checkout, b.state, rate, second, approved ? 1 : 0),
     );
   }
 
@@ -737,9 +747,9 @@ async function restoreGuests(env: Env, me: Me) {
     guard(env, "SELECT COUNT(*) = 1 FROM snapshots WHERE id = ?", snap.id),
     ...bookings.map((b) =>
       env.DB.prepare(
-        `INSERT INTO bookings (id, room, num, name, phone, start, end, checkout, state, rate, second_rate, version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(b.id, b.room, b.num ?? null, b.name, b.phone ?? "", b.start, b.end, b.checkout ?? null, b.state, b.rate, b.secondRate ?? null, (b.version ?? 1) + 1),
+        `INSERT INTO bookings (id, room, num, name, phone, start, end, checkout, state, rate, second_rate, version, approved)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(b.id, b.room, b.num ?? null, b.name, b.phone ?? "", b.start, b.end, b.checkout ?? null, b.state, b.rate, b.secondRate ?? null, (b.version ?? 1) + 1, b.approved ? 1 : 0),
     ),
     ...rooms
       .filter((r) => r.state && ids.has(r.id))
@@ -775,9 +785,11 @@ function paymentStatement(env: Env, me: Me, booking: number, pay: { amount: numb
     now.getTime() * 1000 + Math.floor(Math.random() * 1000), booking, pay.amount, pay.method, now.toISOString(), me.name, shiftKey(now).shift, pay.riel,
   );
 }
-async function invoiceBooking(env: Env, id: number) {
+async function invoiceBooking(env: Env, me: Me, id: number) {
   const b = await env.DB.prepare("SELECT * FROM bookings WHERE id = ?").bind(id).first<BookingRow>();
-  return b ?? fail(404, "notFound");
+  // A Second-only account has no access to bookings not approved for Second.
+  if (!b || (me.prices === "second" && !b.approved)) return fail(404, "notFound");
+  return b;
 }
 async function sheet(env: Env, id: number) {
   const [inv, pay] = await env.DB.batch([
@@ -807,6 +819,23 @@ function extrasInput(v: unknown) {
         ? { desc: text(x.desc, 200), qty: text(x.qty, 20), price: text(x.price, 20) }
         : fail(400, "invalid"),
     );
+}
+
+/* ---------- Second view approval ---------- */
+
+/* Admin approves bookings for the Second view, or takes approval back. The
+   booking itself is unchanged (same record, same version), so nobody's open
+   edit is refused because of an approval. */
+async function setApproval(env: Env, me: Me, data: Record<string, any>) {
+  need(me, "approve");
+  const ids = list(data.ids);
+  if (!ids.length || ids.length > 2000 || !ids.every(isInt) || typeof data.approved !== "boolean") fail(400, "invalid");
+  const flag = data.approved ? 1 : 0;
+  const statements = [...new Set(ids as number[])].map((id) =>
+    env.DB.prepare("UPDATE bookings SET approved = ? WHERE id = ?").bind(flag, id),
+  );
+  await env.DB.batch(statements);
+  return state(env, me);
 }
 
 /* ---------- staff accounts ---------- */
@@ -975,6 +1004,11 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
   if (route("POST", "/api/hotel")) return json(await saveHotel(env, me, await body(req)));
   if (route("POST", "/api/guests/clear")) return json(await clearGuests(env, me));
   if (route("POST", "/api/guests/restore")) return json(await restoreGuests(env, me));
+  if (route("POST", "/api/approvals")) return json(await setApproval(env, me, await body(req)));
+
+  // Second view: Second-only accounts always, other accounts when they ask
+  // for it. Activity and payments of unapproved bookings are left out.
+  const secondView = me.prices === "second" || (me.prices === "both" && url.searchParams.get("view") === "second");
 
   if (route("PUT", "/api/profile")) {
     need(me, "hotelDetails");
@@ -995,7 +1029,14 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
       : isDay(date) && shift
         ? await env.DB.prepare("SELECT * FROM log WHERE date = ? AND shift = ? ORDER BY id").bind(date, shift).all<LogRow>()
         : fail(400, "invalid");
-    return json({ events: rows.results.map(eventOf(me.prices)) });
+    let events = rows.results;
+    if (secondView) {
+      const hidden = new Set(
+        (await env.DB.prepare("SELECT id FROM bookings WHERE approved = 0").all<{ id: number }>()).results.map((r) => r.id),
+      );
+      events = events.filter((e) => e.booking === null || !hidden.has(e.booking));
+    }
+    return json({ events: events.map(eventOf(me.prices)) });
   }
 
   /* Money taken on invoices, per Cambodia day and method, for the
@@ -1007,6 +1048,7 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
     const rows = await env.DB.prepare(
       `SELECT date(at, '+7 hours') AS day, method, SUM(amount) AS cents
        FROM payments WHERE date(at, '+7 hours') BETWEEN ? AND ?
+       ${secondView ? "AND booking_id NOT IN (SELECT id FROM bookings WHERE approved = 0)" : ""}
        GROUP BY day, method ORDER BY day, method`,
     )
       .bind(from, to)
@@ -1017,7 +1059,7 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
   let m = path.match(/^\/api\/invoices\/(\d+)$/);
   if (m) {
     const id = Number(m[1]);
-    const b = await invoiceBooking(env, id);
+    const b = await invoiceBooking(env, me, id);
     if (method === "GET") return json(await sheet(env, id));
     if (method === "PUT") {
       need(me, "invoiceEdit");
@@ -1033,7 +1075,7 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
   m = path.match(/^\/api\/invoices\/(\d+)\/payments(?:\/(\d+))?$/);
   if (m) {
     need(me, "invoiceEdit");
-    const b = await invoiceBooking(env, Number(m[1]));
+    const b = await invoiceBooking(env, me, Number(m[1]));
     const roomNum = (await env.DB.prepare("SELECT num FROM rooms WHERE id = ?").bind(b.room).first<{ num: number }>())?.num ?? b.num;
     const entry = { booking: b.id, guest: b.name, room: roomNum ?? undefined };
     if (method === "POST" && !m[2]) {

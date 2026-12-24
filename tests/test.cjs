@@ -54,7 +54,18 @@ async function signIn(p) {
     await save();
     await p.reload();
     await click("Rooms"); // admin starts on the dashboard
+    // A booking made in Main is not in Second until an admin approves it.
     await click("Second");
+    await p.locator(".room").first().waitFor();
+    if (await p.locator(".room").filter({ hasText: "Guest Test" }).count())
+      throw Error("an unapproved booking is shown in Second");
+    await click("Approve for Second");
+    await p.locator(".approveRow").filter({ hasText: "Guest Test" }).waitFor();
+    await click("Approve all");
+    await p.getByText("No bookings are waiting for approval.").waitFor();
+    await click("Approved (1)");
+    await p.locator(".approveRow").filter({ hasText: "Guest Test" }).waitFor();
+    await click("Rooms");
     await p
       .locator(".room")
       .filter({ hasText: "Guest Test" })

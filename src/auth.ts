@@ -28,7 +28,8 @@ export type Action =
   | "clearGuests" // clear and restore the guest list
   | "invoiceEdit" // extra charges, discounts and payments on invoices
   | "hotelDetails" // hotel details printed on every invoice
-  | "users"; //       manage staff accounts
+  | "users" //        manage staff accounts
+  | "approve"; //     approve Main bookings for the Second view
 
 export const roles: Role[] = ["admin", "reception", "accountant"];
 /* Each role's pages; the first is where the role starts (reception starts
@@ -44,6 +45,7 @@ export const access: Record<Role, { pages: Page[]; actions: Action[] }> = {
       "reports",
       "settings",
       "users",
+      "approvals",
     ],
     actions: [
       "book",
@@ -53,6 +55,7 @@ export const access: Record<Role, { pages: Page[]; actions: Action[] }> = {
       "invoiceEdit",
       "hotelDetails",
       "users",
+      "approve",
     ],
   },
   reception: {
