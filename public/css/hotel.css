@@ -3398,6 +3398,14 @@ label.check input {
   .payrollSheet td.date {
     font-size: 9.5px;
   }
+  /* Blank form: amounts left empty to write by hand. */
+  .payroll.blank .payrollSheet input,
+  .payroll.blank .payrollSheet td.num {
+    visibility: hidden;
+  }
+  .payroll.blank .payrollSheet tbody td {
+    height: 26px;
+  }
   .payrollSheet input {
     min-width: 0;
     min-height: 0;

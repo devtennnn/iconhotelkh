@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Printer } from "lucide-react";
+import { FileText, Printer } from "lucide-react";
 import { useHotel } from "./context";
 import { api, useAutosave } from "./api";
 import { day } from "./model";
@@ -232,6 +232,16 @@ export function Payroll() {
     />
   );
   const loading = !sheet || !employees;
+  /* A blank form keeps the names, ABA numbers and dates but leaves every
+     amount empty, to fill in by hand. */
+  function printBlank() {
+    const root = document.querySelector(".payroll")!;
+    root.classList.add("blank");
+    addEventListener("afterprint", () => root.classList.remove("blank"), {
+      once: true,
+    });
+    print();
+  }
   return (
     <div className="payroll">
       <div className="pageHead noPrint">
@@ -247,6 +257,10 @@ export function Payroll() {
         <div className="flex payrollActions">
           <button className="ghost" onClick={exportCsv} disabled={loading}>
             CSV ↓
+          </button>
+          <button className="ghost" onClick={printBlank} disabled={loading}>
+            <FileText />
+            {t("បោះពុម្ពទម្រង់ទទេ", "Print blank form")}
           </button>
           <button
             className="primary"
