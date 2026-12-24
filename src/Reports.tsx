@@ -13,7 +13,7 @@ const dollars = new Intl.NumberFormat("en-US", {
 });
 const usd = (cents: number) => dollars.format(cents / 100);
 type Cell = string | number;
-function download(rows: Cell[][], filename: string) {
+export function download(rows: Cell[][], filename: string) {
   const cell = (v: Cell) =>
     '"' +
     String(v)

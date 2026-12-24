@@ -29,7 +29,8 @@ export type Action =
   | "invoiceEdit" // extra charges, discounts and payments on invoices
   | "hotelDetails" // hotel details printed on every invoice
   | "users" //        manage staff accounts
-  | "approve"; //     approve Main bookings for the Second view
+  | "approve" //      approve Main bookings for the Second view
+  | "payroll"; //     employees, their bank details and the salary sheet
 
 export const roles: Role[] = ["admin", "reception", "accountant"];
 /* Each role's pages; the first is where the role starts (reception starts
@@ -43,6 +44,8 @@ export const access: Record<Role, { pages: Page[]; actions: Action[] }> = {
       "guests",
       "shifts",
       "reports",
+      "employees",
+      "payroll",
       "settings",
       "users",
       "approvals",
@@ -56,6 +59,7 @@ export const access: Record<Role, { pages: Page[]; actions: Action[] }> = {
       "hotelDetails",
       "users",
       "approve",
+      "payroll",
     ],
   },
   reception: {
@@ -63,8 +67,16 @@ export const access: Record<Role, { pages: Page[]; actions: Action[] }> = {
     actions: ["book", "roomState", "invoiceEdit"],
   },
   accountant: {
-    pages: ["dashboard", "bookings", "guests", "shifts", "reports"],
-    actions: ["invoiceEdit", "hotelDetails"],
+    pages: [
+      "dashboard",
+      "bookings",
+      "guests",
+      "shifts",
+      "reports",
+      "employees",
+      "payroll",
+    ],
+    actions: ["invoiceEdit", "hotelDetails", "payroll"],
   },
 };
 

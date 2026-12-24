@@ -14,6 +14,8 @@ import {
   LayoutDashboard,
   Ellipsis,
   ListChecks,
+  IdCard,
+  Banknote,
 } from "lucide-react";
 import { type Page, type Hotel, locale, alternate, day } from "./model";
 import {
@@ -30,6 +32,8 @@ import { Users as UsersPage, initials } from "./Users";
 import { Login } from "./Login";
 import { ShiftReport } from "./ShiftReport";
 import { Approvals } from "./Approvals";
+import { Employees } from "./Employees";
+import { Payroll } from "./Payroll";
 import { shiftHours, shiftOf } from "./shifts";
 import { access, pricesOf } from "./auth";
 import { api, ApiError, message, type Profile, type State } from "./api";
@@ -41,6 +45,8 @@ const navigation = {
   guests: Users,
   shifts: Clock,
   reports: ChartColumn,
+  employees: IdCard,
+  payroll: Banknote,
   settings: Settings,
   users: UserCog,
   approvals: ListChecks,
@@ -103,7 +109,10 @@ function App({
   const db: Hotel = {
     rooms: state.rooms,
     bookings: approvedOnly(state.bookings),
-    recovery: state.recovery?.map((s) => ({ ...s, bookings: approvedOnly(s.bookings) })),
+    recovery: state.recovery?.map((s) => ({
+      ...s,
+      bookings: approvedOnly(s.bookings),
+    })),
   };
   const [more, setMore] = useState(false); // the "More" menu on the bottom bar
   const onBar = allowed.length > SLOTS ? SLOTS - 1 : allowed.length;
@@ -235,6 +244,7 @@ function App({
       edit: "editRooms",
       reset: "clearGuests",
       user: "users",
+      employee: "payroll",
     } as const;
     if (
       next &&
@@ -421,6 +431,10 @@ function App({
           <ShiftReport />
         ) : page === "approvals" ? (
           <Approvals />
+        ) : page === "employees" ? (
+          <Employees />
+        ) : page === "payroll" ? (
+          <Payroll />
         ) : (
           <Dashboard key={revision} list={list} setList={setList} />
         )}

@@ -11,6 +11,7 @@ import type { Action, Prices, Role, User } from "./auth";
 import type { LogInput, Shift } from "./shifts";
 import type { Profile } from "./api";
 import type { PayBody } from "./PayInput";
+import type { Employee } from "./Employees";
 
 export type Panel =
   | { kind: "room"; room: Room }
@@ -19,7 +20,12 @@ export type Panel =
   | { kind: "detail"; booking: Booking }
   | { kind: "invoice"; booking: Booking }
   | { kind: "reset" }
-  | { kind: "user"; user?: User };
+  | { kind: "user"; user?: User }
+  | {
+      kind: "employee";
+      employee?: Employee;
+      onSaved: (list: Employee[]) => void;
+    };
 
 type Session = ReturnType<typeof locale> & {
   db: Hotel;

@@ -1,3 +1,4 @@
+import { EmployeeEditor } from "./Employees";
 import { useRef, useLayoutEffect, useState, type ReactNode } from "react";
 import {
   Banknote,
@@ -42,8 +43,8 @@ import {
   type Booking,
 } from "./model";
 
-type Fields = Record<string, string>;
-function Dialog({
+export type Fields = Record<string, string>;
+export function Dialog({
   title,
   note,
   children,
@@ -769,6 +770,10 @@ export function Dialogs({ panel }: { panel: Panel }) {
       return <Invoice booking={panel.booking} />;
     case "user":
       return <UserEditor user={panel.user} />;
+    case "employee":
+      return (
+        <EmployeeEditor employee={panel.employee} onSaved={panel.onSaved} />
+      );
     case "book":
       return <BookingEditor room={panel.room} booking={panel.booking} />;
     case "reset":

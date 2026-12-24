@@ -271,6 +271,42 @@ const plus = (n) =>
     await admin("POST", "/api/hotel", { bookings: { delete: [{ id: x.id, version: x.version }] } });
   }
 
+  // Employees and payroll: Admin and Accountant only.
+  assert.equal((await main("GET", "/api/employees")).status, 403);
+  assert.equal((await second("GET", "/api/payroll?month=2026-12")).status, 403);
+  assert.equal((await main("POST", "/api/employees", { name: "X", team: "staff" })).status, 403);
+  assert.ok(!JSON.stringify((await main("GET", "/api/state")).data).includes("001238477"));
+  r = await books("POST", "/api/employees", { name: "Keo So Phea", team: "staff", phone: "012 111 222", aba: "001238477", idCard: "010203040", start: "2025-03-01", salary: 25000 });
+  assert.equal(r.status, 200);
+  const keo = r.data.employees.find((e) => e.name === "Keo So Phea");
+  assert.deepEqual([keo.aba, keo.idCard, keo.salary, keo.active], ["001238477", "010203040", 25000, true]);
+  r = await admin("POST", "/api/employees", { name: "Man Pisey", team: "cleaner", salary: 18000 });
+  const pisey = r.data.employees.find((e) => e.name === "Man Pisey");
+  assert.equal((await admin("POST", "/api/employees", { name: "Bad", team: "boss" })).status, 400);
+  assert.equal((await admin("POST", "/api/employees", { name: "Bad", team: "staff", salary: -1 })).status, 400);
+  assert.equal((await admin("POST", "/api/employees", { name: "Bad", team: "staff", start: "1/12/2026" })).status, 400);
+  // The month's sheet is saved and read back; staff appear in their groups.
+  r = await books("PUT", "/api/payroll", { month: "2026-12", rows: [
+    { employee: keo.id, restDays: 4, workDays: 26, holidayDays: 1, holidayPay: 833, salary: 25000, advance: 5000, loan: 1000 },
+    { employee: pisey.id, workDays: 30, salary: 18000 },
+  ] });
+  assert.equal(r.status, 200);
+  r = await admin("GET", "/api/payroll?month=2026-12");
+  assert.deepEqual(r.data.rows.find((x) => x.employee === keo.id), { employee: keo.id, restDays: 4, workDays: 26, holidayDays: 1, holidayPay: 833, salary: 25000, advance: 5000, loan: 1000 });
+  assert.deepEqual((await admin("GET", "/api/payroll?month=2026-11")).data.rows, []);
+  assert.equal((await admin("GET", "/api/payroll?month=2026-13")).status, 400);
+  assert.equal((await admin("PUT", "/api/payroll", { month: "2026-12", rows: [{ employee: 42, salary: 1 }] })).status, 400);
+  assert.equal((await admin("PUT", "/api/payroll", { month: "2026-12", rows: [{ employee: keo.id, salary: 1.5 }] })).status, 400);
+  // Someone with salary records is kept; an unused record can be deleted.
+  r = await admin("DELETE", "/api/employees/" + keo.id);
+  assert.deepEqual([r.status, r.data.problem], [409, "hasPayroll"]);
+  r = await admin("POST", "/api/employees", { name: "Temp", team: "staff" });
+  const temp = r.data.employees.find((e) => e.name === "Temp");
+  r = await admin("DELETE", "/api/employees/" + temp.id);
+  assert.ok(!r.data.employees.some((e) => e.name === "Temp"));
+  r = await admin("POST", "/api/employees", { ...keo, end: "2026-12-31", active: false });
+  assert.equal(r.data.employees.find((e) => e.id === keo.id).active, false);
+
   // Clear and restore the guest list.
   r = await admin("POST", "/api/guests/clear");
   assert.equal(r.status, 200);

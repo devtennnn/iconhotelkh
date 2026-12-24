@@ -18,4 +18,5 @@ export type Problem =
   | "disabled"
   | "locked"
   | "setupDone"
-  | "notFound";
+  | "notFound"
+  | "hasPayroll";

@@ -130,6 +130,11 @@ export function message(
         "អ្នកបានចេញពីប្រព័ន្ធ។ សូមចូលម្ដងទៀត។",
         "You have been signed out. Please sign in again.",
       );
+    case "hasPayroll":
+      return t(
+        "បុគ្គលិកនេះមានប្រវត្តិប្រាក់ខែ ដូច្នេះមិនអាចលុបបានទេ។ សូមកំណត់ថា “ឈប់ធ្វើការ” ជំនួសវិញ។",
+        "This employee has salary records, so they cannot be deleted. Mark them as no longer working instead.",
+      );
     case "invalid":
       return t("ព័ត៌មានមិនត្រឹមត្រូវ", "Some details are not valid.");
     default:

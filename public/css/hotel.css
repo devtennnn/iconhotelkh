@@ -3153,3 +3153,274 @@ button.link svg {
     display: inline;
   }
 }
+
+/* ---------- Employees ---------- */
+.employeeRow {
+  display: grid;
+  grid-template-columns:
+    minmax(170px, 1.6fr) 100px minmax(110px, 1fr) minmax(110px, 1fr)
+    minmax(110px, 1fr) 120px 100px 90px;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line-2);
+}
+.employeeRow:last-child {
+  border-bottom: 0;
+}
+.employeeRow.head {
+  min-height: 0;
+  background: var(--subtle);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 600;
+}
+.employeeRow.former {
+  opacity: 0.6;
+}
+.employeeRow .who > span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+.employeeRow .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mono {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.teamTag {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: #e8eef8;
+  color: #1d4f91;
+}
+.teamTag.team-cleaner {
+  background: #e7f5ee;
+  color: #17694a;
+}
+label.check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+label.check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .employeeRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 12px 16px;
+  }
+  .employeeRow.head {
+    display: none;
+  }
+  .employeeRow .who {
+    flex: 1 1 calc(100% - 100px);
+  }
+  .employeeRow .userActions {
+    order: -1;
+    margin-left: auto;
+  }
+}
+
+/* ---------- Payroll sheet ---------- */
+.payrollActions {
+  gap: 8px;
+}
+.monthPick {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.monthPick input {
+  width: auto;
+}
+.saveState {
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+.saveState.error {
+  color: #b42318;
+  font-weight: 600;
+}
+.payrollTitle {
+  display: none;
+}
+.sheetScroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.payrollSheet {
+  width: 100%;
+  min-width: 1250px;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.payrollSheet th,
+.payrollSheet td {
+  padding: 6px 8px;
+  border: 1px solid var(--line-2);
+  vertical-align: middle;
+}
+.payrollSheet th {
+  background: var(--subtle);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+.payrollSheet td.no {
+  width: 36px;
+  text-align: center;
+  color: var(--ink-3);
+}
+.payrollSheet td.name {
+  min-width: 140px;
+  font-weight: 600;
+}
+.payrollSheet td.date {
+  white-space: nowrap;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.payrollSheet td.num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.payrollSheet td.payTotal {
+  font-weight: 700;
+}
+.payrollSheet input {
+  width: 100%;
+  min-width: 52px;
+  min-height: 32px;
+  padding: 4px 6px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.payrollSheet input.money {
+  min-width: 78px;
+}
+.payrollSheet tr.invalid td {
+  background: #fff4f2;
+}
+.payrollSheet .teamHead td {
+  background: var(--subtle);
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+.payrollSheet tfoot td {
+  background: var(--subtle);
+  font-weight: 700;
+}
+.signatures {
+  display: none;
+}
+@media print {
+  @page payroll {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  html:has(.payroll),
+  body:has(.payroll) {
+    page: payroll;
+  }
+  body:has(.payroll) {
+    padding: 0 !important;
+    background: white;
+  }
+  body:has(.payroll) #root > header,
+  .payroll .noPrint {
+    display: none !important;
+  }
+  body:has(.payroll) main {
+    padding: 0;
+    max-width: none;
+  }
+  .payrollTitle {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 10px;
+  }
+  .payrollTitle img {
+    height: 52px;
+  }
+  .payrollTitle h2 {
+    margin: 0;
+    font-size: 22px;
+  }
+  .payrollTitle p {
+    margin: 0;
+  }
+  .sheetScroll {
+    overflow: visible;
+    border: 0;
+    box-shadow: none;
+  }
+  .payrollSheet {
+    min-width: 0;
+    font-size: 10px;
+  }
+  .payrollSheet th,
+  .payrollSheet td {
+    padding: 3px 4px;
+    border: 1px solid #444;
+  }
+  .payrollSheet th {
+    font-size: 9.5px;
+  }
+  .payrollSheet td.date {
+    font-size: 9.5px;
+  }
+  .payrollSheet input {
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 10px;
+  }
+  .signatures {
+    display: flex;
+    justify-content: space-around;
+    margin-top: 28px;
+    font-size: 12px;
+  }
+  .signatures > div {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+  }
+  .signatures span {
+    width: 200px;
+    height: 40px;
+    border-bottom: 1px solid #444;
+  }
+}

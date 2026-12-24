@@ -838,6 +838,138 @@ async function setApproval(env: Env, me: Me, data: Record<string, any>) {
   return state(env, me);
 }
 
+/* ---------- employees and payroll (Admin and Accountant) ---------- */
+
+/* Employees are hotel staff for payroll, separate from sign-in accounts.
+   Their phone, bank account and ID card are only sent to roles with the
+   "payroll" action. */
+interface EmployeeRow {
+  id: number;
+  name: string;
+  team: "staff" | "cleaner";
+  position: string;
+  phone: string;
+  aba: string;
+  id_card: string;
+  start: string | null;
+  end: string | null;
+  salary: number;
+  note: string;
+  active: number;
+}
+const employeeOf = (e: EmployeeRow) => ({
+  id: e.id,
+  name: e.name,
+  team: e.team,
+  position: e.position,
+  phone: e.phone,
+  aba: e.aba,
+  idCard: e.id_card,
+  start: e.start ?? "",
+  end: e.end ?? "",
+  salary: e.salary,
+  note: e.note,
+  active: !!e.active,
+});
+async function employees(env: Env) {
+  const rows = await env.DB.prepare("SELECT * FROM employees ORDER BY team = 'cleaner', id").all<EmployeeRow>();
+  return { employees: rows.results.map(employeeOf) };
+}
+const cents = (v: unknown) => (isInt(v) && v >= 0 && v < 1e10 ? v : fail(400, "invalid"));
+const days = (v: unknown) => (isNum(v) && v <= 366 ? v : fail(400, "invalid"));
+const dayOrNull = (v: unknown) => (v === undefined || v === null || v === "" ? null : isDay(v) ? v : fail(400, "invalid"));
+
+async function saveEmployee(env: Env, me: Me, data: Record<string, any>) {
+  need(me, "payroll");
+  const id = data.id === undefined ? Date.now() : isInt(data.id) ? (data.id as number) : fail(400, "invalid");
+  const e = {
+    name: text(data.name, 120, true),
+    team: oneOf(data.team, ["staff", "cleaner"] as const),
+    position: text(data.position, 60),
+    phone: text(data.phone, 40),
+    aba: text(data.aba, 40),
+    idCard: text(data.idCard, 40),
+    start: dayOrNull(data.start),
+    end: dayOrNull(data.end),
+    salary: cents(data.salary ?? 0),
+    note: text(data.note, 500),
+    active: data.active === undefined ? true : !!data.active,
+  };
+  await env.DB.prepare(
+    `INSERT INTO employees (id, name, team, position, phone, aba, id_card, start, end, salary, note, active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET name = excluded.name, team = excluded.team,
+       position = excluded.position, phone = excluded.phone, aba = excluded.aba,
+       id_card = excluded.id_card, start = excluded.start, end = excluded.end,
+       salary = excluded.salary, note = excluded.note, active = excluded.active`,
+  )
+    .bind(id, e.name, e.team, e.position, e.phone, e.aba, e.idCard, e.start, e.end, e.salary, e.note, e.active ? 1 : 0)
+    .run();
+  return employees(env);
+}
+
+/* An employee with salary history is kept: disable them instead. */
+async function deleteEmployee(env: Env, me: Me, id: number) {
+  need(me, "payroll");
+  const used = await env.DB.prepare("SELECT COUNT(*) AS n FROM payroll WHERE employee = ?").bind(id).first<{ n: number }>();
+  if (used?.n) fail(409, "hasPayroll");
+  await env.DB.prepare("DELETE FROM employees WHERE id = ?").bind(id).run();
+  return employees(env);
+}
+
+const isMonth = (v: unknown): v is string => typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+interface PayRow {
+  employee: number;
+  rest_days: number;
+  work_days: number;
+  holiday_days: number;
+  holiday_pay: number;
+  salary: number;
+  advance: number;
+  loan: number;
+}
+async function payroll(env: Env, month: string) {
+  const rows = await env.DB.prepare("SELECT * FROM payroll WHERE month = ?").bind(month).all<PayRow>();
+  return {
+    month,
+    rows: rows.results.map((r) => ({
+      employee: r.employee,
+      restDays: r.rest_days,
+      workDays: r.work_days,
+      holidayDays: r.holiday_days,
+      holidayPay: r.holiday_pay,
+      salary: r.salary,
+      advance: r.advance,
+      loan: r.loan,
+    })),
+  };
+}
+async function savePayroll(env: Env, me: Me, data: Record<string, any>) {
+  need(me, "payroll");
+  const month = isMonth(data.month) ? data.month : fail(400, "invalid");
+  const rows = list(data.rows);
+  if (rows.length > 500) fail(400, "invalid");
+  const ids = new Set(
+    (await env.DB.prepare("SELECT id FROM employees").all<{ id: number }>()).results.map((r) => r.id),
+  );
+  const statements = rows.map((r: Record<string, unknown>) => {
+    if (!r || !isInt(r.employee) || !ids.has(r.employee)) fail(400, "invalid");
+    return env.DB.prepare(
+      `INSERT INTO payroll (month, employee, rest_days, work_days, holiday_days, holiday_pay, salary, advance, loan)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (month, employee) DO UPDATE SET rest_days = excluded.rest_days,
+         work_days = excluded.work_days, holiday_days = excluded.holiday_days,
+         holiday_pay = excluded.holiday_pay, salary = excluded.salary,
+         advance = excluded.advance, loan = excluded.loan`,
+    ).bind(
+      month, r.employee, days(r.restDays ?? 0), days(r.workDays ?? 0), days(r.holidayDays ?? 0),
+      cents(r.holidayPay ?? 0), cents(r.salary ?? 0), cents(r.advance ?? 0), cents(r.loan ?? 0),
+    );
+  });
+  if (statements.length) await env.DB.batch(statements);
+  return payroll(env, month);
+}
+
 /* ---------- staff accounts ---------- */
 
 async function saveUser(env: Env, me: Me, data: Record<string, any>) {
@@ -1097,6 +1229,20 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
       return json(await sheet(env, b.id));
     }
   }
+
+  if (route("GET", "/api/employees")) {
+    need(me, "payroll");
+    return json(await employees(env));
+  }
+  if (route("POST", "/api/employees")) return json(await saveEmployee(env, me, await body(req)));
+  m = path.match(/^\/api\/employees\/(\d+)$/);
+  if (m && method === "DELETE") return json(await deleteEmployee(env, me, Number(m[1])));
+  if (route("GET", "/api/payroll")) {
+    need(me, "payroll");
+    const month = url.searchParams.get("month");
+    return json(await payroll(env, isMonth(month) ? month : fail(400, "invalid")));
+  }
+  if (route("PUT", "/api/payroll")) return json(await savePayroll(env, me, await body(req)));
 
   if (route("POST", "/api/users")) return json(await saveUser(env, me, await body(req)));
   m = path.match(/^\/api\/users\/(\d+)$/);
