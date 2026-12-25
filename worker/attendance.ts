@@ -9,6 +9,7 @@ import {
   moment,
   schedule,
   timeAt,
+  type Change,
   type Clock,
   type Kind,
 } from "../src/clock";
@@ -229,33 +230,95 @@ function photoInput(v: unknown): Uint8Array {
 
 /* ---------- saving entries ---------- */
 
-type Entry = Omit<Clock, "id" | "date" | "late" | "telegram" | "photo"> & {
+type Entry = Omit<Clock, "id" | "date" | "late" | "off" | "telegram" | "photo"> & {
   start: string;
   open: { kind: Kind; date: string } | null; // the entry just before this one
 };
+type Placed = Pick<Entry, "kind" | "at" | "open" | "start">;
+/* The working day, lateness and "outside their hours" of one entry. */
+function place(e: Placed, changed: Record<string, string>, grace: number) {
+  const plan = schedule(e.at, e.start, changed);
+  // Clocking out belongs to the day that was begun.
+  if (e.kind === "out") return { date: e.open?.kind === "in" ? e.open.date : plan.date, late: 0, off: false };
+  const late = plan.minutes === null ? null : plan.minutes >= grace ? plan.minutes : 0;
+  return { date: plan.date, late, off: plan.off };
+}
+async function changedStarts(env: Env, employee: number, at: number) {
+  const rows = await env.DB.prepare(
+    "SELECT date, work_start FROM attendance_shifts WHERE employee = ? AND date BETWEEN ? AND ?",
+  )
+    .bind(employee, dayAt(at - 72 * HOUR), dayAt(at + 72 * HOUR))
+    .all<{ date: string; work_start: string }>();
+  return Object.fromEntries(rows.results.map((r) => [r.date, r.work_start]));
+}
 async function insert(env: Env, set: Settings, e: Entry) {
-  const plan = schedule(e.at, e.start);
-  // Clocking out, or coming back from a break, belongs to the day begun.
-  const date = e.kind === "out" && e.open?.kind === "in" ? e.open.date : plan.date;
+  const placed = place(e, await changedStarts(env, e.employee, e.at), set.grace);
+  const { date } = placed;
   const earlier = await env.DB.prepare(
     "SELECT 1 FROM attendance WHERE employee = ? AND date = ? AND kind = 'in' AND at < ? AND removed_by IS NULL LIMIT 1",
   )
     .bind(e.employee, date, e.at)
     .first();
-  const late =
-    e.kind === "out" || earlier ? 0 : plan.minutes === null ? null : plan.minutes >= set.grace ? plan.minutes : 0;
+  // Coming back from a break is neither late nor outside their hours.
+  const late = earlier ? 0 : placed.late;
+  const off = placed.off && !earlier;
   // A double tap must not record twice.
   const row = await env.DB.prepare(
-    `INSERT INTO attendance (employee, kind, at, date, late, source, by_name, note, lat, lng, accuracy, distance, ip, device)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14
+    `INSERT INTO attendance (employee, kind, at, date, late, source, by_name, note, lat, lng, accuracy, distance, ip, device, off)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15
      WHERE (SELECT kind FROM attendance WHERE employee = ?1 AND removed_by IS NULL
        AND at BETWEEN ?3 - 5000 AND ?3 + 5000 ORDER BY at DESC, id DESC LIMIT 1) IS NOT ?2
      RETURNING id`,
   )
-    .bind(e.employee, e.kind, e.at, date, late, e.source, e.by, e.note, e.lat, e.lng, e.accuracy, e.distance, e.ip, e.device)
+    .bind(e.employee, e.kind, e.at, date, late, e.source, e.by, e.note, e.lat, e.lng, e.accuracy, e.distance, e.ip, e.device, off ? 1 : 0)
     .first<{ id: number }>();
   if (!row) return fail(422, "alreadyDone", { time: timeAt(e.at) });
-  return { ...e, id: row.id, date, late };
+  return { ...e, id: row.id, date, late, off };
+}
+
+/* Different hours for one day (covering a shift, swapping). They can be set
+   before or after the work: entries around that day are worked out again. */
+export async function saveChange(env: Env, by: string, data: Record<string, any>) {
+  if (!isInt(data.employee) || !isDay(data.date) || dayAt(moment(data.date, "12:00")) !== data.date) fail(400, "invalid");
+  const who = await env.DB.prepare("SELECT work_start FROM employees WHERE id = ?")
+    .bind(data.employee)
+    .first<{ work_start: string }>();
+  if (!who) return fail(404, "notFound");
+  if (!data.start)
+    await env.DB.prepare("DELETE FROM attendance_shifts WHERE employee = ? AND date = ?").bind(data.employee, data.date).run();
+  else {
+    if (!isTime(data.start) || (data.end && !isTime(data.end))) fail(400, "invalid");
+    await env.DB.prepare(
+      `INSERT INTO attendance_shifts (employee, date, work_start, work_end, note, by_name) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (employee, date) DO UPDATE SET work_start = excluded.work_start, work_end = excluded.work_end,
+         note = excluded.note, by_name = excluded.by_name`,
+    )
+      .bind(data.employee, data.date, data.start, data.end || "", text(data.note, 200), by)
+      .run();
+  }
+  const from = moment(data.date, "00:00") - 24 * HOUR;
+  const to = moment(data.date, "00:00") + 48 * HOUR;
+  const { grace } = await load(env);
+  const changed = await changedStarts(env, data.employee, moment(data.date, "12:00"));
+  const rows = await env.DB.prepare(
+    "SELECT id, kind, at FROM attendance WHERE employee = ? AND at BETWEEN ? AND ? AND removed_by IS NULL ORDER BY at, id",
+  )
+    .bind(data.employee, from, to)
+    .all<{ id: number; kind: Kind; at: number }>();
+  let open: { kind: Kind; at: number; date: string } | null = await latest(env, data.employee, from - 1);
+  const begun = new Set<string>(open ? [open.date] : []);
+  const updates = rows.results.map((r) => {
+    if (open && r.at - open.at >= 16 * HOUR) open = null;
+    const p = place({ ...r, open, start: who.work_start }, changed, grace);
+    const again = begun.has(p.date);
+    if (r.kind === "in") begun.add(p.date);
+    open = { kind: r.kind, at: r.at, date: p.date };
+    return env.DB.prepare("UPDATE attendance SET date = ?, late = ?, off = ? WHERE id = ?").bind(
+      p.date, again ? 0 : p.late, p.off && !again ? 1 : 0, r.id,
+    );
+  });
+  if (updates.length) await env.DB.batch(updates);
+  return attendance(env, data.date.slice(0, 7));
 }
 
 /* Admin or Accountant records it for someone (no phone, or forgot). */
@@ -311,17 +374,22 @@ export async function removeClock(env: Env, ctx: ExecutionContext, by: string, i
 /* ---------- records ---------- */
 
 export async function attendance(env: Env, month: string) {
-  const [rows, first] = await env.DB.batch([
+  const [rows, first, shifts] = await env.DB.batch([
     env.DB.prepare(
       `SELECT a.*, p.attendance IS NOT NULL AS photo FROM attendance a
        LEFT JOIN attendance_photos p ON p.attendance = a.id
        WHERE a.date BETWEEN ? AND ? AND a.removed_by IS NULL ORDER BY a.at, a.id`,
     ).bind(month + "-01", month + "-31"),
     env.DB.prepare("SELECT MIN(date) AS since FROM attendance WHERE removed_by IS NULL"),
+    env.DB.prepare(
+      `SELECT employee, date, work_start AS start, work_end AS "end", note, by_name AS "by"
+       FROM attendance_shifts WHERE date BETWEEN ? AND ?`,
+    ).bind(month + "-01", month + "-31"),
   ]);
   return {
     month,
     since: (first.results[0] as { since: string | null }).since,
+    changes: shifts.results as unknown as Change[],
     clocks: (rows.results as unknown as (Omit<Clock, "by" | "photo"> & { by_name: string; photo: number })[]).map(
       (r): Clock => ({
         id: r.id,
@@ -330,6 +398,7 @@ export async function attendance(env: Env, month: string) {
         at: r.at,
         date: r.date,
         late: r.late,
+        off: !!r.off,
         source: r.source,
         by: r.by_name,
         note: r.note,
@@ -399,7 +468,7 @@ const when = (at: number) => `${timeAt(at)} · ${dayAt(at).split("-").reverse().
 async function notify(
   env: Env,
   set: Settings,
-  e: Entry & { id: number; late: number | null },
+  e: Entry & { id: number; late: number | null; off: boolean },
   name: string,
   image?: Uint8Array,
 ) {
@@ -409,6 +478,7 @@ async function notify(
     `👤 ${name}`,
     `🕗 ${when(e.at)}`,
     e.kind === "in" && e.late ? `⚠️ យឺត ${e.late} នាទី` : "",
+    e.off ? "🔄 ក្រៅម៉ោងធម្មតា (អាចជំនួសវេន)" : "",
     e.source === "manual" ? `✍️ កត់ដោយ ${e.by}${e.note ? " – " + e.note : ""}` : "",
     e.device ? `📱 ${e.device}` : "",
     e.ip ? `🌐 IP: ${e.ip}` : "",

@@ -3563,6 +3563,37 @@ label.check input {
 .clockForm .wide {
   grid-column: span 3;
 }
+.changeForm {
+  grid-column: 1 / -1;
+  order: 1;
+  margin: 0;
+  background: var(--subtle);
+}
+.changeForm p {
+  margin: 0;
+}
+.clockForm.changeForm .wide {
+  grid-column: 1 / -1;
+}
+.changeForm .reason {
+  grid-column: span 2;
+}
+.changeShifts {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.changeShifts button {
+  flex: none;
+}
+.changeHours {
+  min-height: 32px;
+  padding: 2px 8px;
+  font-size: 13px;
+}
+.clockChanged {
+  color: #6b3fa8;
+}
 .setupForm {
   display: grid;
   justify-items: start;

@@ -47,6 +47,7 @@ import {
   photo,
   publicScan,
   removeClock,
+  saveChange,
   saveManual,
   saveSettings,
   settings,
@@ -1226,6 +1227,7 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
       return json(await attendance(env, isMonth(month) ? month : fail(400, "invalid")));
     }
     if (route("POST", "/api/attendance")) return json(await saveManual(env, ctx, me.name, await body(req)));
+    if (route("PUT", "/api/attendance/shifts")) return json(await saveChange(env, me.name, await body(req)));
     m = path.match(/^\/api\/attendance\/(\d+)$/);
     if (m && method === "DELETE") return json(await removeClock(env, ctx, me.name, Number(m[1])));
     m = path.match(/^\/api\/attendance\/(\d+)\/photo$/);

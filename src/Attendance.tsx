@@ -1,17 +1,36 @@
 import { useEffect, useState } from "react";
 import qrcode from "qrcode-generator";
-import { MapPin, PenLine, Smartphone, Trash2 } from "lucide-react";
+import {
+  ArrowLeftRight,
+  MapPin,
+  PenLine,
+  Smartphone,
+  Trash2,
+} from "lucide-react";
 import { useHotel } from "./context";
 import { api } from "./api";
+import { shifts, type Shift } from "./shifts";
 import { download } from "./Reports";
 import { useEmployees, type Employee } from "./Employees";
-import { dayAt, summary, timeAt, type Clock, type Kind } from "./clock";
+import {
+  dayAt,
+  summary,
+  timeAt,
+  type Change,
+  type Clock,
+  type Kind,
+} from "./clock";
 
 /* Staff attendance. Every account can show the QR code that employees scan;
    only Admin and Accountant see records, add missing ones and link phones,
    and only Admin changes the settings. */
 
-export type Records = { month: string; since: string | null; clocks: Clock[] };
+export type Records = {
+  month: string;
+  since: string | null;
+  clocks: Clock[];
+  changes: Change[];
+};
 type Settings = {
   lat: number | null;
   lng: number | null;
@@ -204,6 +223,7 @@ function DayView({
 }) {
   const { t, report } = useHotel();
   const [adding, setAdding] = useState(false);
+  const [changing, setChanging] = useState(0); // employee whose hours are open
   const kinds: Record<Kind, string> = {
     in: t("ចូល", "In"),
     out: t("ចេញ", "Out"),
@@ -211,13 +231,17 @@ function DayView({
   const rows = employees
     .map((e) => ({
       e,
+      change: records.changes.find(
+        (c) => c.employee === e.id && c.date === date,
+      ),
       s: summary(
         records.clocks.filter((c) => c.employee === e.id && c.date === date),
       ),
     }))
     .filter(
-      ({ e, s }) =>
+      ({ e, s, change }) =>
         s.list.length ||
+        change ||
         (e.active &&
           (!e.start || e.start <= date) &&
           (!e.end || e.end >= date)),
@@ -246,7 +270,6 @@ function DayView({
           <input
             type="date"
             value={date}
-            max={today()}
             onChange={(e) => e.target.value && setDate(e.target.value)}
           />
         </label>
@@ -274,22 +297,34 @@ function DayView({
             )}
           </p>
         )}
-        {rows.map(({ e, s }) => (
+        {rows.map(({ e, s, change }) => (
           <section className="clockRow" key={e.id}>
             <div className="clockWho">
               <b>{e.name}</b>
               <small className="muted">
-                {e.workStart
-                  ? `${e.workStart}–${e.workEnd || "…"}`
-                  : t("មិនទាន់កំណត់ម៉ោង", "No fixed hours")}
+                {change
+                  ? `${change.start}–${change.end || "…"}`
+                  : e.workStart
+                    ? `${e.workStart}–${e.workEnd || "…"}`
+                    : t("មិនទាន់កំណត់ម៉ោង", "No fixed hours")}
               </small>
-              {!s.list.length ? (
+              {change && (
+                <small className="clockChanged">
+                  {t("ប្ដូរម៉ោងថ្ងៃនេះ", "Hours changed for this day")}
+                  {change.note && " · " + change.note} ({change.by})
+                </small>
+              )}
+              {!s.list.length && date > today() ? null : !s.list.length ? (
                 <span className="clockTag none">
                   {t("គ្មានកំណត់ត្រា", "No record")}
                 </span>
               ) : s.late ? (
                 <span className="clockTag late">
                   {t(`យឺត ${s.late} នាទី`, `${s.late} min late`)}
+                </span>
+              ) : s.off ? (
+                <span className="clockTag late">
+                  {t("ក្រៅម៉ោងធម្មតា", "Outside usual hours")}
                 </span>
               ) : s.first && s.first.late !== null ? (
                 <span className="clockTag ok">{t("ទាន់ម៉ោង", "On time")}</span>
@@ -300,7 +335,27 @@ function DayView({
                   {hours(s.minutes)}
                 </small>
               )}
+              <button
+                className="ghost changeHours"
+                aria-expanded={changing === e.id}
+                onClick={() => setChanging(changing === e.id ? 0 : e.id)}
+              >
+                <ArrowLeftRight />
+                {t("ប្ដូរម៉ោង", "Change hours")}
+              </button>
             </div>
+            {changing === e.id && (
+              <ChangeForm
+                key={e.id + date}
+                employee={e}
+                date={date}
+                change={change}
+                onSaved={(r) => {
+                  setRecords(r);
+                  setChanging(0);
+                }}
+              />
+            )}
             <ul className="clocks">
               {s.list.map((c) => (
                 <li key={c.id}>
@@ -364,6 +419,118 @@ function DayView({
         ))}
       </div>
     </>
+  );
+}
+
+/* Other hours for one employee on the day shown: covering a shift, or a swap. */
+function ChangeForm({
+  employee,
+  date,
+  change,
+  onSaved,
+}: {
+  employee: Employee;
+  date: string;
+  change?: Change;
+  onSaved: (r: Records) => void;
+}) {
+  const { t, report, shiftNames, date: format } = useHotel();
+  const [start, setStart] = useState(change?.start ?? employee.workStart);
+  const [end, setEnd] = useState(change?.end ?? employee.workEnd);
+  const [note, setNote] = useState(change?.note ?? "");
+  const [busy, setBusy] = useState(false);
+  async function save(from: string) {
+    setBusy(true);
+    try {
+      onSaved(
+        await api<Records>("PUT", "/api/attendance/shifts", {
+          employee: employee.id,
+          date,
+          start: from,
+          end,
+          note,
+        }),
+      );
+    } catch (e) {
+      report(e);
+      setBusy(false);
+    }
+  }
+  const pad = (h: number) => String(h % 24).padStart(2, "0") + ":00";
+  return (
+    <form
+      className="clockForm changeForm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(start);
+      }}
+    >
+      <p className="wide">
+        {t(
+          `ម៉ោងធ្វើការសម្រាប់ ${format(date)} តែប៉ុណ្ណោះ។ វេនយប់ ចាប់ផ្ដើម 00:00 នៃថ្ងៃនេះ។`,
+          `Hours for ${format(date)} only. The night shift starts at 00:00 on this date.`,
+        )}
+      </p>
+      <div className="flex wide changeShifts">
+        {shifts.map((s) => (
+          <button
+            type="button"
+            key={s.id}
+            className={
+              start === pad(s.start) && end === pad(s.end) ? "primary" : "ghost"
+            }
+            onClick={() => {
+              setStart(pad(s.start));
+              setEnd(pad(s.end));
+            }}
+          >
+            {shiftNames[s.id as Shift]}
+          </button>
+        ))}
+      </div>
+      <label>
+        {t("ចូល", "Starts")}
+        <input
+          name="start"
+          type="time"
+          required
+          value={start}
+          onChange={(e) => setStart(e.target.value)}
+        />
+      </label>
+      <label>
+        {t("ចេញ", "Ends")}
+        <input
+          name="end"
+          type="time"
+          value={end}
+          onChange={(e) => setEnd(e.target.value)}
+        />
+      </label>
+      <label className="reason">
+        {t("មូលហេតុ", "Reason")}
+        <input
+          name="note"
+          maxLength={200}
+          value={note}
+          placeholder={t("ឧ. ជំនួស សុខា វេនយប់", "e.g. covering the night shift")}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </label>
+      <button className="primary" disabled={busy}>
+        {t("រក្សាទុក", "Save")}
+      </button>
+      {change && (
+        <button
+          type="button"
+          className="ghost"
+          disabled={busy}
+          onClick={() => save("")}
+        >
+          {t("ម៉ោងធម្មតាវិញ", "Usual hours")}
+        </button>
+      )}
+    </form>
   );
 }
 

@@ -171,6 +171,42 @@ const month = () => local().slice(0, 7);
     assert.equal((await byHand(pisey, "2099-01-01", "08:00")).status, 400);
     assert.equal((await byHand(pisey, "2026-02-31", "08:00")).status, 400);
 
+    // Covering a shift. Pisey works 08:00–16:00 and covers the night of the
+    // 21st: arriving at 23:55 is outside usual hours, never "late".
+    await admin("POST", "/api/employees", { id: pisey, name: "Man Pisey", team: "cleaner", workStart: "08:00", workEnd: "16:00" });
+    const cover = (date, start, end = "") => books("PUT", "/api/attendance/shifts", { employee: pisey, date, start, end, note: "night cover" });
+    const list = (x) => x.data.clocks.filter((c) => c.employee === pisey && c.date >= "2026-10-19" && c.date <= "2026-10-23")
+      .map((c) => [c.date.slice(8), c.kind, c.late, c.off]);
+    await byHand(pisey, "2026-10-20", "08:00");
+    await byHand(pisey, "2026-10-20", "16:00", "out");
+    await byHand(pisey, "2026-10-22", "13:30"); // more than 4 hours after 08:00
+    r = await byHand(pisey, "2026-10-22", "16:00", "out");
+    assert.deepEqual(list(r).slice(-2), [["22", "in", null, true], ["22", "out", 0, false]]);
+    await byHand(pisey, "2026-10-20", "23:55");
+    r = await byHand(pisey, "2026-10-21", "08:00", "out");
+    const own = [["20", "in", 0, false], ["20", "out", 0, false]], rest = [["22", "in", null, true], ["22", "out", 0, false]];
+    assert.deepEqual(list(r), [...own, ["20", "in", 0, false], ["20", "out", 0, false], ...rest]);
+    // Set afterwards, the night moves to its own date; undoing puts it back.
+    r = await cover("2026-10-21", "00:00", "08:00");
+    assert.deepEqual(list(r), [...own, ["21", "in", 0, false], ["21", "out", 0, false], ...rest]);
+    assert.deepEqual(r.data.changes, [{ employee: pisey, date: "2026-10-21", start: "00:00", end: "08:00", note: "night cover", by: "books" }]);
+    r = await cover("2026-10-22", "13:00", "16:00");
+    assert.deepEqual(list(r).at(-2), ["22", "in", 30, false]);
+    await cover("2026-10-22", "");
+    assert.deepEqual(list(await cover("2026-10-21", "")), [...own, ["20", "in", 0, false], ["20", "out", 0, false], ...rest]);
+    // Set in advance, someone late for the covered shift is late.
+    await cover("2026-10-14", "00:00", "08:00");
+    r = await byHand(pisey, "2026-10-14", "00:20");
+    assert.equal(at(r, "2026-10-14").late, 20);
+    await books("DELETE", "/api/attendance/" + at(r, "2026-10-14").id);
+    // On the 16th nobody set it: outside usual hours, and Telegram says so.
+    r = await byHand(pisey, "2026-10-15", "23:55");
+    assert.deepEqual([at(r, "2026-10-15").late, at(r, "2026-10-15").off], [null, true]);
+    await until("cover notice", () => sent.some((x) => x.body.includes("ក្រៅម៉ោងធម្មតា")));
+    for (const c of r.data.clocks.filter((c) => c.employee === pisey && c.date > "2026-10-10")) await books("DELETE", "/api/attendance/" + c.id);
+    assert.equal((await cover("2026-10-21", "24:00")).status, 400);
+    assert.equal((await desk("PUT", "/api/attendance/shifts", {})).status, 403);
+
     // Removing hides the entry and tells the group who did it.
     r = await books("DELETE", "/api/attendance/" + manual.id);
     assert.ok(!r.data.clocks.some((c) => c.id === manual.id));
@@ -232,6 +268,16 @@ const month = () => local().slice(0, 7);
     await row.locator(".clocks li").nth(2).waitFor();
     assert.match(await row.innerText(), /4[01] min late/);
     if (shots) await p.screenshot({ path: shots + "/a-day.png" });
+    await p.fill(".tools input[type=date]", "2026-10-28");
+    const cleaner = p.locator(".clockRow", { hasText: "Man Pisey" });
+    await cleaner.getByText("Change hours").click();
+    await cleaner.getByRole("button", { name: "Night", exact: true }).click();
+    await cleaner.locator("[name=note]").fill("covering for Sokha");
+    if (shots) await p.screenshot({ path: shots + "/a-cover.png" });
+    await cleaner.getByRole("button", { name: "Save", exact: true }).click();
+    await cleaner.getByText("Hours changed for this day").waitFor();
+    assert.match(await cleaner.innerText(), /00:00–08:00[\s\S]*covering for Sokha/);
+    await p.fill(".tools input[type=date]", first.date);
     await tab("Month");
     await p.locator(".attendanceSheet").waitFor();
     if (shots) await p.screenshot({ path: shots + "/a-month.png" });

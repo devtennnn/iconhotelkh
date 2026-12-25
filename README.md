@@ -52,6 +52,8 @@ Employees record when they arrive and leave with their own phone. They have no s
 
 The server checks the linked phone, the code and the distance from the hotel, and uses its own clock. Arriving 15 minutes or more after the employee's start time counts as late (the hours are set on the Employees page, the limit under Attendance → Setup). Each entry keeps the IP address, phone model, location and photo. A browser cannot read a phone's name: Android gives the model, an iPhone only "iPhone". Photos are deleted from the database after 90 days; copies already sent to Telegram stay there.
 
+**Covering another shift:** on the Day tab, open the date, press Change hours next to the employee and choose the shift they work that day. It can be done before or after the work; lateness is worked out again. If nobody has done this yet, arriving more than 4 hours from the usual start is marked "Outside usual hours", not late. The night shift belongs to the date it ends on, so choose that date.
+
 Reception can only show the QR code. Admin and Accountant see the records, add missing ones by hand and remove wrong ones; both are recorded with their name. Only Admin changes the setup. On the Payroll page, **Fill days from attendance** fills in days worked and days off.
 
 **Telegram:** create a bot with @BotFather and add it to the staff group. In Cloudflare, open the Worker → Settings → Variables and Secrets and add a **Secret** named `TELEGRAM_BOT_TOKEN`. Then use Find group and Save and send a test under Attendance → Setup.

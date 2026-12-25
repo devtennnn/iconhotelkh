@@ -7,6 +7,7 @@ export interface Clock {
   at: number; // milliseconds
   date: string; // the working day it belongs to
   late: number | null; // minutes late, 0 on time, null without fixed hours
+  off: boolean; // far outside their hours
   source: "scan" | "manual";
   by: string;
   note: string;
@@ -18,6 +19,16 @@ export interface Clock {
   device: string;
   telegram: "" | "sent" | "failed";
   photo: boolean;
+}
+
+/* Different hours for one employee on one day. */
+export interface Change {
+  employee: number;
+  date: string;
+  start: string;
+  end: string;
+  note: string;
+  by: string;
 }
 
 const MINUTE = 60_000;
@@ -33,14 +44,28 @@ export const moment = (date: string, time: string) =>
 
 /* The working day a moment belongs to, and the minutes since work started.
    Coming up to 4 hours early counts for the coming start, so someone on the
-   00:00 shift who arrives at 23:50 belongs to the next date. */
-export function schedule(at: number, start: string) {
-  if (!start) return { date: dayAt(at), minutes: null };
-  const today = moment(dayAt(at), start);
-  const begin = [today + DAY, today, today - DAY].find(
-    (s) => at >= s - 4 * 60 * MINUTE,
-  )!;
-  return { date: dayAt(begin), minutes: Math.floor((at - begin) / MINUTE) };
+   00:00 shift who arrives at 23:50 belongs to the next date. `changed` holds
+   different start times for single days. More than 4 hours after the start is
+   not called late but `off`: most likely they are covering another shift. */
+export function schedule(
+  at: number,
+  start: string,
+  changed: Record<string, string> = {},
+) {
+  const near = [DAY, 0, -DAY].flatMap((offset) => {
+    const date = dayAt(at + offset);
+    const time = changed[date] ?? start;
+    return time ? [{ date, begin: moment(date, time) }] : [];
+  });
+  const found = near.find((x) => at >= x.begin - 4 * 60 * MINUTE);
+  if (!found) return { date: dayAt(at), minutes: null, off: false };
+  const minutes = Math.floor((at - found.begin) / MINUTE);
+  // Without fixed hours, a changed day says nothing about the next one.
+  if (minutes > 4 * 60 && !start)
+    return { date: dayAt(at), minutes: null, off: false };
+  return minutes > 4 * 60
+    ? { date: found.date, minutes: null, off: true }
+    : { date: found.date, minutes, off: false };
 }
 
 export function metres(
@@ -76,6 +101,7 @@ export function summary(clocks: Clock[]) {
     first,
     out: last?.kind === "out" ? last : undefined,
     late: first?.late ?? 0,
+    off: !!first?.off,
     minutes: Math.floor(worked / MINUTE),
   };
 }

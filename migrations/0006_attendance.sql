@@ -25,6 +25,7 @@ CREATE TABLE attendance (
   at INTEGER NOT NULL,          -- server time, milliseconds
   date TEXT NOT NULL,           -- the working day it belongs to
   late INTEGER,                 -- minutes late; 0 on time; NULL no fixed hours
+  off INTEGER NOT NULL DEFAULT 0, -- 1: far outside their hours, e.g. covering a shift
   source TEXT NOT NULL CHECK (source IN ('scan', 'manual')),
   by_name TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',
@@ -39,6 +40,17 @@ CREATE TABLE attendance (
 );
 CREATE INDEX attendance_by_date ON attendance (date);
 CREATE INDEX attendance_by_employee ON attendance (employee, at);
+
+-- Different hours for one employee on one day, e.g. covering another shift.
+CREATE TABLE attendance_shifts (
+  employee INTEGER NOT NULL REFERENCES employees (id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  work_start TEXT NOT NULL,
+  work_end TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  by_name TEXT NOT NULL,
+  PRIMARY KEY (employee, date)
+);
 
 -- Workplace photos (JPEG), deleted after 90 days. Telegram keeps its copy.
 CREATE TABLE attendance_photos (
