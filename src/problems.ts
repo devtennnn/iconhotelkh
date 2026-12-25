@@ -19,4 +19,12 @@ export type Problem =
   | "locked"
   | "setupDone"
   | "notFound"
-  | "hasPayroll";
+  | "hasPayroll"
+  // Clocking in and out
+  | "phoneNotLinked"
+  | "linkExpired"
+  | "codeExpired"
+  | "noLocation"
+  | "tooFar"
+  | "alreadyDone"
+  | "telegram";

@@ -44,7 +44,7 @@ const assert = require("node:assert/strict");
     assert.equal(list[0].role, "admin");
     assert.ok(!JSON.stringify(list).includes("admin-pass-1"));
     assert.deepEqual(await nav(), [
-      "Dashboard", "Rooms", "Bookings", "Guests", "Shifts", "Reports", "Employees", "Payroll", "Settings", "Users", "Approve for Second",
+      "Dashboard", "Rooms", "Bookings", "Guests", "Shifts", "Attendance", "Reports", "Employees", "Payroll", "Settings", "Users", "Approve for Second",
     ]);
 
     // Admin adds a receptionist and an accountant.
@@ -95,7 +95,7 @@ const assert = require("node:assert/strict");
     // Reception: front-desk pages only, can book, no reports or settings.
     await login("sophea", "front-pass-1");
     await p.locator("main").waitFor();
-    assert.deepEqual(await nav(), ["Dashboard", "Rooms", "Bookings", "Guests", "Shifts"]);
+    assert.deepEqual(await nav(), ["Dashboard", "Rooms", "Bookings", "Guests", "Shifts", "Attendance"]);
     // Reception starts on Rooms and can open the dashboard, revenue
     // included, at the Main rate only (no Main/Second label).
     await p.getByText("New booking").first().waitFor();
@@ -148,7 +148,7 @@ const assert = require("node:assert/strict");
     // Accountant: reports and invoices, bookings are view-only.
     await login("vanna", "books-pass-1");
     await p.locator("main").waitFor();
-    assert.deepEqual(await nav(), ["Dashboard", "Bookings", "Guests", "Shifts", "Reports", "Employees", "Payroll"]);
+    assert.deepEqual(await nav(), ["Dashboard", "Bookings", "Guests", "Shifts", "Attendance", "Reports", "Employees", "Payroll"]);
     // The Second view (left on by the admin) does not show the walk-in made
     // in Main until an admin approves it.
     await p.getByText("0 of 16 rooms occupied").waitFor();

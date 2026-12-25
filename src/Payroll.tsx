@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { FileText, Printer } from "lucide-react";
+import { CalendarCheck, FileText, Printer } from "lucide-react";
 import { useHotel } from "./context";
 import { api, useAutosave } from "./api";
 import { day } from "./model";
 import { download } from "./Reports";
+import { datesWorked, expectedDays, type Records } from "./Attendance";
 import {
   fromCents,
   money,
@@ -232,6 +233,47 @@ export function Payroll() {
     />
   );
   const loading = !sheet || !employees;
+  /* Days worked and days off from attendance; they can still be edited. */
+  async function fillDays() {
+    try {
+      const r = await api<Records>("GET", "/api/attendance?month=" + month);
+      const next = { ...draft };
+      let found = 0;
+      for (const e of people) {
+        const worked = datesWorked(r.clocks, e.id);
+        if (!worked.size || !next[e.id]) continue;
+        found++;
+        const off = expectedDays(e, month, r.since).filter(
+          (d) => !worked.has(d),
+        ).length;
+        next[e.id] = {
+          ...next[e.id],
+          workDays: String(worked.size),
+          restDays: String(off),
+        };
+      }
+      if (!found)
+        return alert(
+          t(
+            "មិនមានកំណត់ត្រាវត្តមានសម្រាប់ខែនេះទេ",
+            "There is no attendance for this month.",
+          ),
+        );
+      if (
+        !confirm(
+          t(
+            `ជំនួស “ថ្ងៃសម្រាប់” និង “ថ្ងៃឈប់សម្រាក” របស់បុគ្គលិក ${found} នាក់?`,
+            `Replace “Days worked” and “Days off” for ${found} employees?`,
+          ),
+        )
+      )
+        return;
+      setDraft(next);
+      setDirty(true);
+    } catch (e) {
+      report(e);
+    }
+  }
   /* A blank form keeps the names, ABA numbers and dates but leaves every
      amount empty, to fill in by hand. */
   function printBlank() {
@@ -282,6 +324,10 @@ export function Payroll() {
             onChange={(e) => e.target.value && setMonth(e.target.value)}
           />
         </label>
+        <button className="ghost" onClick={fillDays} disabled={loading}>
+          <CalendarCheck />
+          {t("យកថ្ងៃពីវត្តមាន", "Fill days from attendance")}
+        </button>
         <span className={"saveState " + status} role="status">
           {status === "saving" && t("កំពុងរក្សាទុក…", "Saving…")}
           {status === "saved" && t("បានរក្សាទុក", "Saved")}

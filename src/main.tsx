@@ -16,6 +16,7 @@ import {
   ListChecks,
   IdCard,
   Banknote,
+  ScanLine,
 } from "lucide-react";
 import { type Page, type Hotel, locale, alternate, day } from "./model";
 import {
@@ -34,6 +35,7 @@ import { ShiftReport } from "./ShiftReport";
 import { Approvals } from "./Approvals";
 import { Employees } from "./Employees";
 import { Payroll } from "./Payroll";
+import { Attendance } from "./Attendance";
 import { shiftHours, shiftOf } from "./shifts";
 import { access, pricesOf } from "./auth";
 import { api, ApiError, message, type Profile, type State } from "./api";
@@ -44,6 +46,7 @@ const navigation = {
   bookings: CalendarDays,
   guests: Users,
   shifts: Clock,
+  attendance: ScanLine,
   reports: ChartColumn,
   employees: IdCard,
   payroll: Banknote,
@@ -435,6 +438,8 @@ function App({
           <Employees />
         ) : page === "payroll" ? (
           <Payroll />
+        ) : page === "attendance" ? (
+          <Attendance />
         ) : (
           <Dashboard key={revision} list={list} setList={setList} />
         )}

@@ -25,68 +25,36 @@ import {
   type Role,
 } from "../src/auth";
 import type { LogAction, Shift } from "../src/shifts";
-import type { Problem } from "../src/problems";
+import {
+  body,
+  Fail,
+  fail,
+  hex,
+  isDay,
+  isInt,
+  isNum,
+  json,
+  oneOf,
+  sameText,
+  sha256,
+  text,
+  type Env,
+} from "./lib";
+import {
+  attendance,
+  clockCode,
+  linkPhone,
+  photo,
+  publicScan,
+  removeClock,
+  saveManual,
+  saveSettings,
+  settings,
+  telegramTool,
+  unlinkPhone,
+} from "./attendance";
+import { isTime } from "../src/clock";
 
-interface Env {
-  DB: D1Database;
-  ASSETS: Fetcher;
-}
-
-/* ---------- responses ---------- */
-
-class Fail extends Error {
-  constructor(
-    public status: number,
-    public problem: Problem,
-    public extra: Record<string, unknown> = {},
-  ) {
-    super(problem);
-  }
-}
-const fail = (status: number, problem: Problem, extra = {}) => {
-  throw new Fail(status, problem, extra);
-};
-function json(data: unknown, status = 200, headers: HeadersInit = {}) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      ...headers,
-    },
-  });
-}
-
-/* ---------- input checks ---------- */
-
-const isInt = (v: unknown): v is number => Number.isSafeInteger(v);
-const isNum = (v: unknown): v is number =>
-  typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e7;
-const isDay = (v: unknown): v is string =>
-  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
-function text(v: unknown, max = 200, required = false): string {
-  if (v === undefined || v === null) v = "";
-  if (typeof v !== "string" || v.length > max) fail(400, "invalid");
-  const s = (v as string).trim();
-  if (required && !s) fail(400, "invalid");
-  return s;
-}
-const oneOf = <T extends string>(v: unknown, list: readonly T[]): T =>
-  list.includes(v as T) ? (v as T) : fail(400, "invalid");
-
-async function body(req: Request): Promise<Record<string, any>> {
-  // Only JSON is accepted, so a plain HTML form on another site cannot post.
-  if (!req.headers.get("Content-Type")?.startsWith("application/json"))
-    fail(415, "invalid");
-  try {
-    const data = await req.json();
-    if (data && typeof data === "object" && !Array.isArray(data))
-      return data as Record<string, any>;
-  } catch {
-    /* fall through */
-  }
-  return fail(400, "invalid");
-}
 
 /* ---------- time and shifts (Cambodia, UTC+7, no daylight saving) ---------- */
 
@@ -99,10 +67,6 @@ function shiftKey(now = new Date()) {
 
 /* ---------- passwords and sessions ---------- */
 
-const hex = (bytes: ArrayBuffer | Uint8Array) =>
-  [...new Uint8Array(bytes)]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
 // 100,000 is the most PBKDF2 iterations Cloudflare Workers allow.
 async function hashPassword(password: string, salt: string) {
   const key = await crypto.subtle.importKey(
@@ -124,15 +88,6 @@ async function hashPassword(password: string, salt: string) {
   );
   return hex(bits);
 }
-const sha256 = async (s: string) =>
-  hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
-function sameText(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
 const SESSION_HOURS = 12;
 const LOCK_AFTER = 5;
 const LOCK_MINUTES = 15;
@@ -856,6 +811,9 @@ interface EmployeeRow {
   salary: number;
   note: string;
   active: number;
+  work_start: string;
+  work_end: string;
+  device: string | null;
 }
 const employeeOf = (e: EmployeeRow) => ({
   id: e.id,
@@ -870,10 +828,17 @@ const employeeOf = (e: EmployeeRow) => ({
   salary: e.salary,
   note: e.note,
   active: !!e.active,
+  workStart: e.work_start,
+  workEnd: e.work_end,
+  device: e.device ?? "", // the phone linked for clocking in
 });
 async function employees(env: Env) {
-  const rows = await env.DB.prepare("SELECT * FROM employees ORDER BY team = 'cleaner', id").all<EmployeeRow>();
-  return { employees: rows.results.map(employeeOf) };
+  const rows = await env.DB.prepare(
+    `SELECT e.*, d.device FROM employees e LEFT JOIN attendance_devices d ON d.employee = e.id
+     ORDER BY e.team = 'cleaner', e.id`,
+  ).all<EmployeeRow>();
+  const links = await env.DB.prepare("SELECT employee FROM attendance_links WHERE expires_at > ?").bind(Date.now()).all<{ employee: number }>();
+  return { employees: rows.results.map(employeeOf), linking: links.results.map((l) => l.employee) };
 }
 const cents = (v: unknown) => (isInt(v) && v >= 0 && v < 1e10 ? v : fail(400, "invalid"));
 const days = (v: unknown) => (isNum(v) && v <= 366 ? v : fail(400, "invalid"));
@@ -894,24 +859,29 @@ async function saveEmployee(env: Env, me: Me, data: Record<string, any>) {
     salary: cents(data.salary ?? 0),
     note: text(data.note, 500),
     active: data.active === undefined ? true : !!data.active,
+    workStart: data.workStart ? (isTime(data.workStart) ? data.workStart : fail(400, "invalid")) : "",
+    workEnd: data.workEnd ? (isTime(data.workEnd) ? data.workEnd : fail(400, "invalid")) : "",
   };
   await env.DB.prepare(
-    `INSERT INTO employees (id, name, team, position, phone, aba, id_card, start, end, salary, note, active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO employees (id, name, team, position, phone, aba, id_card, start, end, salary, note, active, work_start, work_end)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET name = excluded.name, team = excluded.team,
        position = excluded.position, phone = excluded.phone, aba = excluded.aba,
        id_card = excluded.id_card, start = excluded.start, end = excluded.end,
-       salary = excluded.salary, note = excluded.note, active = excluded.active`,
+       salary = excluded.salary, note = excluded.note, active = excluded.active,
+       work_start = excluded.work_start, work_end = excluded.work_end`,
   )
-    .bind(id, e.name, e.team, e.position, e.phone, e.aba, e.idCard, e.start, e.end, e.salary, e.note, e.active ? 1 : 0)
+    .bind(id, e.name, e.team, e.position, e.phone, e.aba, e.idCard, e.start, e.end, e.salary, e.note, e.active ? 1 : 0, e.workStart, e.workEnd)
     .run();
   return employees(env);
 }
 
-/* An employee with salary history is kept: disable them instead. */
+/* An employee with salary or attendance history is kept: disable them instead. */
 async function deleteEmployee(env: Env, me: Me, id: number) {
   need(me, "payroll");
-  const used = await env.DB.prepare("SELECT COUNT(*) AS n FROM payroll WHERE employee = ?").bind(id).first<{ n: number }>();
+  const used = await env.DB.prepare(
+    "SELECT (SELECT COUNT(*) FROM payroll WHERE employee = ?1) + (SELECT COUNT(*) FROM attendance WHERE employee = ?1) AS n",
+  ).bind(id).first<{ n: number }>();
   if (used?.n) fail(409, "hasPayroll");
   await env.DB.prepare("DELETE FROM employees WHERE id = ?").bind(id).run();
   return employees(env);
@@ -1101,7 +1071,7 @@ async function setup(env: Env, data: Record<string, any>) {
 
 /* ---------- routing ---------- */
 
-async function handle(req: Request, env: Env, url: URL): Promise<Response> {
+async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
   const path = url.pathname.replace(/\/+$/, "");
   const method = req.method;
   const route = (m: string, p: string) => method === m && path === p;
@@ -1119,6 +1089,9 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
     if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
     return json({ ok: true }, 200, { "Set-Cookie": clearCookie });
   }
+
+  // Employees' phones: no sign-in, but a phone linked by the hotel.
+  if (method === "POST" && path.startsWith("/api/scan/")) return publicScan(req, env, ctx, path);
 
   let me: Me;
   try {
@@ -1244,6 +1217,36 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
   }
   if (route("PUT", "/api/payroll")) return json(await savePayroll(env, me, await body(req)));
 
+  // Every account may show the QR code; records are for Admin and Accountant.
+  if (route("GET", "/api/attendance/code")) return json(await clockCode(env));
+  if (path === "/api/attendance" || path.startsWith("/api/attendance/")) {
+    need(me, "payroll");
+    if (route("GET", "/api/attendance")) {
+      const month = url.searchParams.get("month");
+      return json(await attendance(env, isMonth(month) ? month : fail(400, "invalid")));
+    }
+    if (route("POST", "/api/attendance")) return json(await saveManual(env, ctx, me.name, await body(req)));
+    m = path.match(/^\/api\/attendance\/(\d+)$/);
+    if (m && method === "DELETE") return json(await removeClock(env, ctx, me.name, Number(m[1])));
+    m = path.match(/^\/api\/attendance\/(\d+)\/photo$/);
+    if (m && method === "GET") return photo(env, Number(m[1]));
+    m = path.match(/^\/api\/attendance\/phones\/(\d+)$/);
+    if (m && method === "POST") return json(await linkPhone(env, Number(m[1])));
+    if (m && method === "DELETE") {
+      await unlinkPhone(env, Number(m[1]));
+      return json(await employees(env));
+    }
+    if (route("GET", "/api/attendance/settings")) return json(await settings(env));
+    if (route("PUT", "/api/attendance/settings")) {
+      need(me, "attendanceSetup");
+      return json(await saveSettings(env, await body(req)));
+    }
+    if (route("POST", "/api/attendance/telegram")) {
+      need(me, "attendanceSetup");
+      return json(await telegramTool(env, await body(req)));
+    }
+  }
+
   if (route("POST", "/api/users")) return json(await saveUser(env, me, await body(req)));
   m = path.match(/^\/api\/users\/(\d+)$/);
   if (m && method === "DELETE") return json(await deleteUser(env, me, Number(m[1])));
@@ -1252,11 +1255,11 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
     try {
-      return await handle(req, env, url);
+      return await handle(req, env, url, ctx);
     } catch (e) {
       if (e instanceof Fail) {
         // A refused change comes back with the latest data to show.

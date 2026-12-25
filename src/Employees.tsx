@@ -20,8 +20,11 @@ export interface Employee {
   salary: number; // monthly salary in cents
   note: string;
   active: boolean;
+  workStart: string; // usual hours, "08:00"; "" when not fixed
+  workEnd: string;
+  device: string; // phone linked for clocking in, "" when none
 }
-export type EmployeeInput = Omit<Employee, "id"> & { id?: number };
+export type EmployeeInput = Omit<Employee, "id" | "device"> & { id?: number };
 
 export const money = (cents: number) =>
   "$" +
@@ -220,6 +223,8 @@ export function EmployeeEditor({
       salary,
       note: d.note.trim(),
       active: d.active === "on",
+      workStart: d.workStart,
+      workEnd: d.workEnd,
     };
     try {
       const r = await api<{ employees: Employee[] }>(
@@ -304,6 +309,20 @@ export function EmployeeEditor({
         <label>
           {t("ថ្ងៃឈប់ធ្វើការ", "Leaving date")}
           <input name="end" type="date" defaultValue={employee?.end} />
+        </label>
+      </div>
+      <div className="flex">
+        <label>
+          {t("ម៉ោងចូលធ្វើការ", "Work starts")}
+          <input
+            name="workStart"
+            type="time"
+            defaultValue={employee?.workStart}
+          />
+        </label>
+        <label>
+          {t("ម៉ោងចេញ", "Work ends")}
+          <input name="workEnd" type="time" defaultValue={employee?.workEnd} />
         </label>
       </div>
       <label>

@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "lucide-react": "^1.94.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -9,7 +10,9 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "jsqr": "^1.4.0",
     "playwright": "^1.66.1",
+    "pngjs": "^7.0.0",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "wrangler": "^4.176.0"
@@ -18,11 +21,11 @@
   "version": "1.0.0",
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
-    "build": "npm run typecheck && esbuild src/main.tsx --bundle --minify --target=es2022 --format=iife --outfile=public/js/hotel.bundle.js",
+    "build": "npm run typecheck && esbuild hotel.bundle=src/main.tsx scan.bundle=src/scan.tsx --bundle --minify --target=es2022 --format=iife --outdir=public/js",
     "test": "node tests/run.cjs",
     "start": "wrangler dev",
     "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
-    "dev": "esbuild src/main.tsx --bundle --sourcemap --format=iife --outfile=public/js/hotel.bundle.js --watch"
+    "dev": "esbuild hotel.bundle=src/main.tsx scan.bundle=src/scan.tsx --bundle --sourcemap --format=iife --outdir=public/js --watch"
   },
   "private": true
 }

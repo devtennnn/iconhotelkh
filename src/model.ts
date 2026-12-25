@@ -9,7 +9,8 @@ export type Page =
   | "shifts"
   | "approvals"
   | "employees"
-  | "payroll";
+  | "payroll"
+  | "attendance";
 export type Rates = { rate: number; secondRate?: number | null };
 export interface Room extends Rates {
   id: number;
@@ -97,6 +98,7 @@ export function locale(en: boolean) {
     approvals: t("យល់ព្រមទៅទីពីរ", "Approve for Second"),
     employees: t("បុគ្គលិក", "Employees"),
     payroll: t("ប្រាក់ខែ", "Payroll"),
+    attendance: t("វត្តមាន", "Attendance"),
   };
   const shiftNames = {
     morning: t("វេនព្រឹក", "Morning"),

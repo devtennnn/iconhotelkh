@@ -132,8 +132,44 @@ export function message(
       );
     case "hasPayroll":
       return t(
-        "បុគ្គលិកនេះមានប្រវត្តិប្រាក់ខែ ដូច្នេះមិនអាចលុបបានទេ។ សូមកំណត់ថា “ឈប់ធ្វើការ” ជំនួសវិញ។",
-        "This employee has salary records, so they cannot be deleted. Mark them as no longer working instead.",
+        "បុគ្គលិកនេះមានប្រវត្តិប្រាក់ខែ ឬវត្តមាន ដូច្នេះមិនអាចលុបបានទេ។ សូមកំណត់ថា “ឈប់ធ្វើការ” ជំនួសវិញ។",
+        "This employee has salary or attendance records, so they cannot be deleted. Mark them as no longer working instead.",
+      );
+    case "phoneNotLinked":
+      return t(
+        "ទូរស័ព្ទនេះមិនទាន់បានចុះឈ្មោះទេ។ សូមទាក់ទងអ្នកគ្រប់គ្រង ឬគណនេយ្យករ។",
+        "This phone is not linked yet. Ask the admin or accountant to link it.",
+      );
+    case "linkExpired":
+      return t(
+        "QR ចុះឈ្មោះនេះហួសពេល ឬប្រើរួចហើយ។ សូមសុំ QR ថ្មី។",
+        "This linking code has expired or was already used. Ask for a new one.",
+      );
+    case "codeExpired":
+      return t(
+        "QR នេះហួសពេលហើយ។ សូមស្កេន QR លើអេក្រង់ម្ដងទៀត។",
+        "This QR code has expired. Scan the one on the screen again.",
+      );
+    case "noLocation":
+      return t(
+        "ត្រូវការទីតាំង។ សូមបើក Location ហើយចុចអនុញ្ញាត។",
+        "Your location is needed. Turn on Location and allow it.",
+      );
+    case "tooFar": {
+      const m = e instanceof ApiError ? e.data.distance : 0;
+      return t(
+        `អ្នកនៅឆ្ងាយពីសណ្ឋាគារ ${m} ម៉ែត្រ។ បើអ្នកនៅសណ្ឋាគារ សូមបើក “Precise location” ហើយសាកម្ដងទៀត។`,
+        `You are ${m} m from the hotel. If you are at the hotel, turn on “Precise location” and try again.`,
+      );
+    }
+    case "alreadyDone": {
+      const at = e instanceof ApiError ? e.data.time : "";
+      return t(`បានកត់ត្រារួចហើយ នៅម៉ោង ${at}។`, `Already recorded at ${at}.`);
+    }
+    case "telegram":
+      return (
+        t("Telegram មិនដំណើរការ៖ ", "Telegram did not work: ") +
+        (e instanceof ApiError ? e.data.detail : "")
       );
     case "invalid":
       return t("ព័ត៌មានមិនត្រឹមត្រូវ", "Some details are not valid.");
